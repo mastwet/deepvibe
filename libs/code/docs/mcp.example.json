@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+    },
+    "remote-api": {
+      "url": "https://mcp.example.com/mcp",
+      "oauth": {
+        "clientName": "deepvibe",
+        "redirectPort": 3333,
+        "timeoutMs": 120000
+      }
+    }
+  }
+}

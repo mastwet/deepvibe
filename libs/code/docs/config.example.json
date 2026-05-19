@@ -1,0 +1,32 @@
+{
+  "_toolsNote": "web_search uses Tavily; set TAVILY_API_KEY in your environment (https://tavily.com). fetch_url needs no API key.",
+  "defaultModel": "anthropic:claude-sonnet-4-20250514",
+  "providers": {
+    "anthropic": {},
+    "openai": {}
+  },
+  "approvalPolicy": "interactive",
+  "sessionStorage": "sqlite",
+  "mcpConfigPath": "~/.deepvibe/mcp.json",
+  "summarization": {
+    "enabled": true,
+    "trigger": { "type": "fraction", "value": 0.85 },
+    "keep": { "type": "messages", "value": 25 }
+  },
+  "modelPricing": {
+    "claude-sonnet-4-20250514": {
+      "inputPerMillion": 3,
+      "outputPerMillion": 15
+    }
+  },
+  "sandbox": {
+    "provider": "local",
+    "modal": {
+      "imageName": "python:3.12-slim",
+      "timeoutMs": 600000
+    },
+    "deno": {
+      "timeout": "10m"
+    }
+  }
+}
