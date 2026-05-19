@@ -77,6 +77,40 @@ export const DEEPVIBE_THEME: Theme = {
   },
 };
 
+/** Light variant of the deepvibe palette. */
+export const LIGHT_THEME: Theme = {
+  color: {
+    primary: "#0D9488",
+    accent: "#0F766E",
+    border: "#99F6E4",
+    text: "#0F172A",
+    muted: "#64748B",
+    label: "#0D9488",
+    ok: "#059669",
+    error: "#DC2626",
+    warn: "#D97706",
+    prompt: "#042F2E",
+    statusBg: "#F0FDFA",
+    statusFg: "#0D9488",
+    statusGood: "#059669",
+    statusWarn: "#D97706",
+    statusBad: "#DC2626",
+    selectionBg: "#CCFBF1",
+    diffAdded: "rgb(5, 150, 105)",
+    diffRemoved: "rgb(220, 38, 38)",
+    user: "#0D9488",
+    assistant: "#0F172A",
+    tool: "#D97706",
+    toolRunning: "#0D9488",
+    approval: "#7C3AED",
+    composer: "#0F172A",
+  },
+};
+
+export function themeByName(name: "dark" | "light"): Theme {
+  return name === "light" ? LIGHT_THEME : DEEPVIBE_THEME;
+}
+
 export type ThemeColor = keyof ThemeColors;
 
 /** @deprecated Use DEEPVIBE_THEME.color via Fg or theme context */

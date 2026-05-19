@@ -112,7 +112,7 @@ describe("AgentRuntime session metadata", () => {
     const { AgentRuntime } = await import("./agent-runtime.js");
     const runtime = new AgentRuntime({
       cwd: "/tmp/project",
-      model: "anthropic:claude-sonnet-4-20250514",
+      model: "openai:gpt-5.4",
       skipMcpTrust: true,
     });
 

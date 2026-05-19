@@ -46,4 +46,8 @@ describe("parseSlashCommand", () => {
   it("recognizes agent picker", () => {
     expect(parseSlashCommand("/agent").type).toBe("agent-picker");
   });
+
+  it("recognizes mcp viewer", () => {
+    expect(parseSlashCommand("/mcp").type).toBe("mcp-viewer");
+  });
 });

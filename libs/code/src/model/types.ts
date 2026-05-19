@@ -1,4 +1,11 @@
-export type ProviderId = "anthropic" | "openai";
+import {
+  hasAnyProviderPrefix,
+  matchProviderPrefix,
+  type ProviderId,
+} from "./providers-meta.js";
+
+export type { ProviderId } from "./providers-meta.js";
+export { PROVIDER_IDS, isProviderId, hasAnyProviderPrefix } from "./providers-meta.js";
 
 export interface ModelRef {
   provider: ProviderId;
@@ -7,33 +14,37 @@ export interface ModelRef {
 
 export interface ProviderConfig {
   apiKey?: string;
+  /** OpenAI-compatible or Anthropic API base URL (proxy, Azure, private gateway). */
   baseURL?: string;
+  /** Alias for `baseURL` (same meaning). */
+  endpoint?: string;
   [key: string]: unknown;
 }
 
 export type ProvidersConfig = Partial<Record<ProviderId, ProviderConfig>>;
 
-export const DEFAULT_MODEL_REF = "anthropic:claude-sonnet-4-20250514";
-
-const PROVIDER_PREFIX = /^(anthropic|openai):/;
-
-export function isProviderId(value: string): value is ProviderId {
-  return value === "anthropic" || value === "openai";
-}
+export const DEFAULT_MODEL_REF = "openai:gpt-5.4";
 
 export function inferProviderFromModelName(model: string): ProviderId {
-  if (/^gpt-|^o[134]-/i.test(model)) return "openai";
-  return "anthropic";
+  const bare = model.trim();
+  if (/^claude/i.test(bare)) return "anthropic";
+  if (/^gpt-|^o[134]-/i.test(bare)) return "openai";
+  if (/^deepseek/i.test(bare)) return "deepseek";
+  if (/^qwen/i.test(bare)) return "dashscope";
+  if (/^glm/i.test(bare)) return "zhipu";
+  if (/^moonshot|^kimi/i.test(bare)) return "moonshot";
+  if (/^ernie/i.test(bare)) return "baidu";
+  if (/^doubao|^ep-/i.test(bare)) return "doubao";
+  if (/^abab/i.test(bare)) return "minimax";
+  if (/^hunyuan/i.test(bare)) return "hunyuan";
+  return "openai";
 }
 
 export function parseModelRef(raw: string): ModelRef {
   const trimmed = raw.trim();
-  const match = trimmed.match(/^(anthropic|openai):(.+)$/);
-  if (match) {
-    return {
-      provider: match[1] as ProviderId,
-      model: match[2]!,
-    };
+  const prefixed = matchProviderPrefix(trimmed);
+  if (prefixed) {
+    return prefixed;
   }
   return {
     provider: inferProviderFromModelName(trimmed),
@@ -56,5 +67,5 @@ export function bareModelName(modelId: string): string {
 }
 
 export function hasProviderPrefix(raw: string): boolean {
-  return PROVIDER_PREFIX.test(raw.trim());
+  return hasAnyProviderPrefix(raw);
 }

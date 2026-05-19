@@ -14,6 +14,9 @@ echo "summarize README" | deepvibe --headless --stdin -q
 # Time limit (exit 124 on timeout, same as GNU timeout)
 deepvibe --headless "long task" --timeout 120
 
+# Machine-readable output (events + final assistant text)
+deepvibe --headless "summarize README" --json
+
 # Cap agent iterations (coarse: counts assistant completions)
 deepvibe --headless "explore repo" --max-turns 3 -q
 
@@ -40,4 +43,4 @@ deepvibe --headless "run tests" --allow bash,read_file -q
 | `--stdin` | Read prompt from stdin |
 | `--model ID` | Model override (requires API key) |
 
-Requires `ANTHROPIC_API_KEY` unless using a mocked runtime in tests.
+Requires `OPENAI_API_KEY` (default `openai:gpt-5.4`) unless using a mocked runtime in tests.

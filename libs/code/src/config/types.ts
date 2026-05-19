@@ -14,7 +14,7 @@ export type SessionStorageMode = "json" | "sqlite";
 
 /** Local config schema (Phase 2). Path: ~/.deepvibe/config.json (legacy: ~/.deepagents-js/) */
 export interface DeepAgentsCodeConfig {
-  /** Provider-prefixed id, e.g. `anthropic:claude-sonnet-4-20250514`. */
+  /** Provider-prefixed id, e.g. `openai:gpt-5.4`. */
   defaultModel?: string;
   /** Per-provider options (API keys still come from env by default). */
   providers?: ProvidersConfig;

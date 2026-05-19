@@ -17,7 +17,7 @@ import { describeToolCall } from "../approvals/descriptions.js";
 import { estimateUsageCostUsd } from "./usage-cost.js";
 
 type DeepAgent = ReturnType<typeof createDeepAgent>;
-type AgentConfig = { configurable: { thread_id: string } };
+type AgentConfig = { configurable: { thread_id: string }; callbacks?: object[] };
 type AgentInput = { messages: HumanMessage[] } | Command;
 
 export interface StreamAgentTurnOptions {

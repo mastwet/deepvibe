@@ -12,10 +12,12 @@ const COMMANDS = [
   { name: "/sessions", desc: "Session picker (or /sessions <id>)" },
   { name: "/model", desc: "Model picker" },
   { name: "/agent", desc: "Agent profile picker" },
+  { name: "/mcp", desc: "MCP config viewer (Ctrl+M)" },
   { name: "/clear", desc: "Clear composer" },
   { name: "/clear all", desc: "Clear on-screen transcript (not disk)" },
   { name: "/resume [id]", desc: `Exit → ${CLI_NAME} sessions resume` },
   { name: "/doctor", desc: `Full diagnostics via ${CLI_NAME} doctor` },
+  { name: "/theme", desc: "Toggle dark/light theme (Ctrl+T)" },
 ];
 
 interface CommandPaletteProps {

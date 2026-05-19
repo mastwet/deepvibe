@@ -31,6 +31,11 @@ describe("resolveModelRef", () => {
     process.env = env;
   });
 
+  it("falls back to openai:gpt-5.4 when modelId and config are omitted", () => {
+    const ref = resolveModelRef(undefined, {});
+    expect(formatModelRef(ref)).toBe("openai:gpt-5.4");
+  });
+
   it("uses config defaultModel when modelId is omitted", () => {
     const ref = resolveModelRef(undefined, {
       defaultModel: "openai:gpt-4.1",
@@ -48,7 +53,7 @@ describe("resolveModelRef", () => {
 
   it("normalizes resolveModelId to provider:model", () => {
     expect(
-      resolveModelId("gpt-4.1", { defaultModel: "anthropic:claude-sonnet-4-20250514" }),
+      resolveModelId("gpt-4.1", { defaultModel: "openai:gpt-5.4" }),
     ).toBe("openai:gpt-4.1");
   });
 });
@@ -64,6 +69,29 @@ describe("createChatModelForProvider", () => {
     expect(model).toBeDefined();
     expect(model.constructor.name).toMatch(/ChatOpenAI/i);
     vi.unstubAllEnvs();
+  });
+
+  it("builds DeepSeek chat model with default base URL", () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+    expect(isProviderConfigured("deepseek")).toBe(true);
+    const model = createChatModelForProvider({
+      provider: "deepseek",
+      model: "deepseek-chat",
+    });
+    expect(model).toBeDefined();
+    expect(model.constructor.name).toMatch(/ChatOpenAI/i);
+    vi.unstubAllEnvs();
+  });
+
+  it("isProviderConfigured reads apiKey from config", () => {
+    const prev = process.env.DASHSCOPE_API_KEY;
+    delete process.env.DASHSCOPE_API_KEY;
+    expect(
+      isProviderConfigured("dashscope", {
+        providers: { dashscope: { apiKey: "from-config" } },
+      }),
+    ).toBe(true);
+    if (prev !== undefined) process.env.DASHSCOPE_API_KEY = prev;
   });
 
   it("throws when provider API key is missing", () => {

@@ -1,17 +1,23 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, useInput } from "@hermes/ink";
 import type { RuntimeController } from "../runtime/controller.js";
 import { AppLayout } from "../tui/components/AppLayout.js";
 import { ThemeProvider } from "../tui/ThemeContext.js";
+import { themeByName } from "../tui/theme.js";
 import { isOverlayBlocking } from "../tui/components/FloatingOverlays.js";
 import { isWindowsTerminal } from "../terminal/platform.js";
+import { copyToClipboard } from "../terminal/clipboard.js";
+import { applyComposerTabCompletion } from "../tui/composer-completion.js";
 import { useAppState, type SessionActions } from "./useAppState.js";
+import { loadConfig, saveConfig } from "../config/loader.js";
+import type { SandboxProvider } from "../sandbox/types.js";
 
 interface AppProps {
   runtime: RuntimeController;
   cwd: string;
   sessionActions?: SessionActions;
   skillLaunchMessage?: string;
+  sandboxProvider?: SandboxProvider;
 }
 
 export function App({
@@ -19,14 +25,40 @@ export function App({
   cwd,
   sessionActions,
   skillLaunchMessage,
+  sandboxProvider,
 }: AppProps) {
   const { exit } = useApp();
+
+  const [themeName, setThemeName] = useState<"dark" | "light">("dark");
+  const themeInitialized = useRef(false);
+  const themeNameRef = useRef(themeName);
+  themeNameRef.current = themeName;
+
+  useEffect(() => {
+    void loadConfig().then((cfg) => {
+      if (cfg.theme === "light" || cfg.theme === "dark") {
+        setThemeName(cfg.theme);
+      }
+      themeInitialized.current = true;
+    });
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeName((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      void loadConfig().then((cfg) => saveConfig({ ...cfg, theme: next }));
+      return next;
+    });
+  }, []);
+
   const {
     state,
+    skillNames,
     submit,
     appendComposer,
     setComposer,
     resolveApproval,
+    cancelUserQuestion,
     resolveMcpTrust,
     interrupt,
     composerDisabled,
@@ -34,10 +66,15 @@ export function App({
     closeSessionPicker,
     closeModelPicker,
     closeAgentPicker,
+    closeMcpViewer,
     selectModel,
     selectSession,
     selectAgent,
-  } = useAppState(runtime, cwd, sessionActions, { skillLaunchMessage });
+    pushSystem,
+  } = useAppState(runtime, cwd, sessionActions, {
+    skillLaunchMessage,
+    onToggleTheme: toggleTheme,
+  });
 
   const [shiftHeld, setShiftHeld] = useState(false);
   const blocked = isOverlayBlocking(state);
@@ -47,10 +84,6 @@ export function App({
       if (key.escape) {
         if (state.showSessionPicker) {
           closeSessionPicker();
-          return;
-        }
-        if (state.showModelPicker) {
-          closeModelPicker();
           return;
         }
         if (state.showAgentPicker) {
@@ -76,6 +109,29 @@ export function App({
       return;
     }
 
+    if (key.ctrl && input === "t") {
+      toggleTheme();
+      return;
+    }
+
+    if (key.ctrl && input === "y") {
+      const lastAssistant = [...state.messages]
+        .reverse()
+        .find((m) => m.role === "assistant" && m.content.trim());
+      const copied = copyToClipboard(
+        state.traceUrl ?? lastAssistant?.content ?? "",
+      );
+      if (copied) {
+        dispatch({
+          type: "system.message",
+          content: state.traceUrl
+            ? "Trace URL copied to clipboard."
+            : "Last assistant message copied to clipboard.",
+        });
+      }
+      return;
+    }
+
     if (key.escape) {
       if (state.showCommandPalette) {
         dispatch({ type: "palette.toggle", open: false });
@@ -85,16 +141,16 @@ export function App({
         closeSessionPicker();
         return;
       }
-      if (state.showModelPicker) {
-        closeModelPicker();
-        return;
-      }
       if (state.showAgentPicker) {
         closeAgentPicker();
         return;
       }
       if (state.pendingApproval) {
         resolveApproval("reject");
+        return;
+      }
+      if (state.pendingUserQuestion) {
+        cancelUserQuestion();
         return;
       }
       setComposer("");
@@ -127,6 +183,15 @@ export function App({
         return;
       }
       return;
+    }
+
+    if (state.pendingUserQuestion?.options?.length && /^[1-9]$/.test(input)) {
+      const idx = Number(input) - 1;
+      const option = state.pendingUserQuestion.options[idx];
+      if (option) {
+        setComposer(option);
+        return;
+      }
     }
 
     if (key.ctrl && input === "p") {
@@ -167,8 +232,17 @@ export function App({
       return;
     }
 
-    if (key.tab && state.selectedToolId) {
-      dispatch({ type: "tool.toggle", toolCallId: state.selectedToolId });
+    if (key.tab) {
+      const completed = applyComposerTabCompletion(state.composer, {
+        skillNames,
+      });
+      if (completed) {
+        setComposer(completed);
+        return;
+      }
+      if (state.selectedToolId) {
+        dispatch({ type: "tool.toggle", toolCallId: state.selectedToolId });
+      }
       return;
     }
 
@@ -182,24 +256,32 @@ export function App({
       return;
     }
 
-    if (!composerDisabled && !blocked && input && !key.ctrl && !key.meta) {
+    const canCompose =
+      state.pendingUserQuestion || (!composerDisabled && !blocked);
+    if (canCompose && input && !key.ctrl && !key.meta) {
       appendComposer(input);
     }
   });
 
   return (
-    <ThemeProvider>
+    <ThemeProvider
+      theme={themeByName(themeName)}
+      themeName={themeName}
+      toggleTheme={toggleTheme}
+    >
       <AppLayout
         state={state}
         composerDisabled={composerDisabled}
-        sessionActions={sessionActions}
+        sandboxProvider={sandboxProvider}
         onToggleTool={(id) => dispatch({ type: "tool.toggle", toolCallId: id })}
         onCloseSessionPicker={closeSessionPicker}
         onCloseModelPicker={closeModelPicker}
         onCloseAgentPicker={closeAgentPicker}
+        onCloseMcpViewer={closeMcpViewer}
         onSelectSession={selectSession}
         onSelectModel={selectModel}
         onSelectAgent={selectAgent}
+        onModelSystemMessage={pushSystem}
       />
     </ThemeProvider>
   );

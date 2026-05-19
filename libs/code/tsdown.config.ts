@@ -13,5 +13,6 @@ export default defineConfig([
     outDir: "dist",
     platform: "node",
     external,
+    noExternal: [/^@hermes\/ink$/],
   },
 ]);

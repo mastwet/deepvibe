@@ -114,10 +114,26 @@ export const approvalResolvedEvent = baseEvent.extend({
   decision: approvalDecisionSchema,
 });
 
+export const userQuestionRequestedEvent = baseEvent.extend({
+  type: z.literal("user.question.requested"),
+  questionId: z.string(),
+  toolCallId: z.string(),
+  question: z.string(),
+  options: z.array(z.string()).optional(),
+});
+
+export const userQuestionResolvedEvent = baseEvent.extend({
+  type: z.literal("user.question.resolved"),
+  questionId: z.string(),
+  answer: z.string(),
+  cancelled: z.boolean().optional(),
+});
+
 export const runtimeStatusEvent = baseEvent.extend({
   type: z.literal("runtime.status"),
   status: runtimeStatusSchema,
   detail: z.string().optional(),
+  traceUrl: z.string().optional(),
 });
 
 export const runtimeErrorEvent = baseEvent.extend({
@@ -193,6 +209,8 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   toolFailedEvent,
   approvalRequestedEvent,
   approvalResolvedEvent,
+  userQuestionRequestedEvent,
+  userQuestionResolvedEvent,
   runtimeStatusEvent,
   runtimeErrorEvent,
   runtimeUsageEvent,
@@ -220,6 +238,12 @@ export type UserCommand =
       type: "approval.resolve";
       approvalId: string;
       decision: ApprovalDecision;
+    }
+  | {
+      type: "user.question.resolve";
+      questionId: string;
+      answer: string;
+      cancelled?: boolean;
     }
   | { type: "session.quit" }
   | { type: "mcp.trust.resolve"; trustId: string; trusted: boolean };

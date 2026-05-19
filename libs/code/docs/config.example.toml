@@ -1,0 +1,180 @@
+# deepvibe user config — copied to ~/.deepvibe/config.toml by `deepvibe init`
+
+# Legacy installs may still use ~/.deepagents-js/
+
+
+
+defaultModel = "openai:gpt-5.4"
+
+approvalPolicy = "interactive"
+
+sessionStorage = "sqlite"
+
+mcpConfigPath = "~/.deepvibe/mcp.json"
+
+
+
+# web_search uses Tavily — set TAVILY_API_KEY (https://tavily.com)
+
+# fetch_url needs no API key
+
+
+
+# --- Global providers (manual API endpoint via baseURL or endpoint) ---
+
+[providers.openai]
+# apiKey = "..."
+# Official: https://api.openai.com/v1 — override for proxy / Azure / compatible gateway:
+# baseURL = "https://api.openai.com/v1"
+# endpoint = "https://api.openai.com/v1"   # alias for baseURL
+# Or env: OPENAI_BASE_URL
+
+[providers.anthropic]
+# apiKey = "..."
+# Official: https://api.anthropic.com — override for proxy / private gateway:
+# baseURL = "https://api.anthropic.com"
+# endpoint = "https://api.anthropic.com"
+# Or env: ANTHROPIC_BASE_URL
+
+
+
+# --- China domestic providers (OpenAI-compatible; baseURL optional) ---
+
+# Keys can also be set via env: DEEPSEEK_API_KEY, DASHSCOPE_API_KEY, etc.
+
+
+
+[providers.deepseek]
+
+# apiKey = "..."
+
+# baseURL = "https://api.deepseek.com/v1"
+
+
+
+[providers.dashscope]
+
+# apiKey = "..."
+
+# baseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+
+
+[providers.zhipu]
+
+# apiKey = "..."
+
+# baseURL = "https://open.bigmodel.cn/api/paas/v4"
+
+
+
+[providers.moonshot]
+
+# apiKey = "..."
+
+# baseURL = "https://api.moonshot.cn/v1"
+
+
+
+[providers.baidu]
+
+# apiKey = "..."
+
+# baseURL = "https://qianfan.baidubce.com/v2"
+
+
+
+[providers.doubao]
+
+# apiKey = "..."
+
+# baseURL = "https://ark.cn-beijing.volces.com/api/v3"
+
+# For Ark, model id may be your endpoint id (ep-...) instead of doubao-* names.
+
+
+
+[providers.minimax]
+
+# apiKey = "..."
+
+# baseURL = "https://api.minimaxi.com/v1"
+
+
+
+[providers.hunyuan]
+
+# apiKey = "..."
+
+# baseURL = "https://api.hunyuan.cloud.tencent.com/v1"
+
+
+
+[sandbox]
+
+provider = "local"
+
+
+
+[sandbox.modal]
+
+imageName = "python:3.12-slim"
+
+timeoutMs = 600000
+
+
+
+[sandbox.deno]
+
+timeout = "10m"
+
+
+
+[shell]
+
+allowList = "recommended"
+
+
+
+[approval]
+
+policy = "interactive"
+
+
+
+[summarization]
+
+enabled = true
+
+
+
+[summarization.trigger]
+
+type = "fraction"
+
+value = 0.85
+
+
+
+[summarization.keep]
+
+type = "messages"
+
+value = 25
+
+
+
+[agents]
+
+default = "agent"
+
+recent = "agent"
+
+
+
+[modelPricing."gpt-5.4"]
+
+inputPerMillion = 3
+
+outputPerMillion = 15
+

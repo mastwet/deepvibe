@@ -9,6 +9,10 @@ import type { ApprovalDecision, UIEvent, UserCommand } from "./events.js";
 import { EventBus, type RuntimeController } from "./controller.js";
 import { ApprovalEngine } from "../approvals/engine.js";
 import {
+  QuestionEngine,
+  parseAskUserArgs,
+} from "../user-questions/engine.js";
+import {
   describeToolCall,
   riskLevelForTool,
 } from "../approvals/descriptions.js";
@@ -49,6 +53,11 @@ import { DEFAULT_AGENT_NAME } from "../agents/constants.js";
 import { mergeAgentSystemPrompt } from "../agents/prompt.js";
 import { resolveAgentName } from "../agents/resolve.js";
 import { ensureAgentDir } from "../agents/store.js";
+import {
+  getLangSmithConfig,
+  buildLangSmithCallbacks,
+  buildTraceUrl,
+} from "../observability/langsmith.js";
 
 /** Default agent profile stored on session metadata (`SessionRecord.agent`). */
 export const DEFAULT_SESSION_AGENT = DEFAULT_AGENT_NAME;
@@ -89,6 +98,7 @@ function buildInterruptOn(
           ? !policy.allowTools.has(tool)
           : true;
   }
+  interruptOn["ask_user"] = true;
   return interruptOn;
 }
 
@@ -96,6 +106,7 @@ export class AgentRuntime implements RuntimeController {
   private readonly bus = new EventBus();
   private readonly workingDir: string;
   private readonly approvalEngine: ApprovalEngine;
+  private readonly questionEngine = new QuestionEngine();
   private readonly mcpTrustGate = new McpTrustGate();
   private sessions!: ISessionStore;
   private sessionsDir: string;
@@ -113,6 +124,8 @@ export class AgentRuntime implements RuntimeController {
   private running = false;
   private interrupted = false;
   private runGeneration = 0;
+  private langsmithCallbacks: object[] = [];
+  private langsmithEnabled = false;
 
   constructor(private readonly options: AgentRuntimeOptions = {}) {
     this.workingDir = options.cwd ?? processCwd();
@@ -261,6 +274,10 @@ export class AgentRuntime implements RuntimeController {
 
     const modelId = resolveModelId(this.options.model, appConfig);
 
+    // Initialize LangSmith tracing (degrades silently when key absent).
+    this.langsmithCallbacks = await buildLangSmithCallbacks();
+    this.langsmithEnabled = this.langsmithCallbacks.length > 0;
+
     const basePrompt = `You are deepvibe, a coding assistant working in ${this.workingDir}. Be concise. Read files before editing. Verify your work.${memoryHint}${skillsHint}${mcpHint}${mcpToolsHint}${sandboxHint}`;
     const systemPrompt = await mergeAgentSystemPrompt(basePrompt, profileName);
 
@@ -383,6 +400,13 @@ export class AgentRuntime implements RuntimeController {
       case "approval.resolve":
         this.handleApprovalResolve(command.approvalId, command.decision);
         break;
+      case "user.question.resolve":
+        this.handleQuestionResolve(
+          command.questionId,
+          command.answer,
+          command.cancelled,
+        );
+        break;
       case "mcp.trust.resolve":
         this.mcpTrustGate.resolve(command.trustId, command.trusted);
         break;
@@ -401,6 +425,20 @@ export class AgentRuntime implements RuntimeController {
       type: "approval.resolved",
       approvalId,
       decision,
+    });
+  }
+
+  private handleQuestionResolve(
+    questionId: string,
+    answer: string,
+    cancelled?: boolean,
+  ): void {
+    this.questionEngine.resolve(questionId, answer, cancelled ?? false);
+    void this.emitPersist({
+      type: "user.question.resolved",
+      questionId,
+      answer,
+      cancelled,
     });
   }
 
@@ -429,7 +467,12 @@ export class AgentRuntime implements RuntimeController {
     try {
       await this.emitPersist({ type: "runtime.status", status: "loading" });
       const agent = await this.ensureAgent();
-      const config = { configurable: { thread_id: this.threadId } };
+      const config = {
+        configurable: { thread_id: this.threadId },
+        ...(this.langsmithCallbacks.length > 0
+          ? { callbacks: this.langsmithCallbacks }
+          : {}),
+      };
 
       await this.emitPersist({
         type: "user.message",
@@ -473,6 +516,53 @@ export class AgentRuntime implements RuntimeController {
           const approvalId = randomUUID();
           const toolCallId = randomUUID();
           const richDiff = buildRichDiffPreview(action.name, action.args);
+
+          if (action.name === "ask_user") {
+            const { question, options } = parseAskUserArgs(action.args);
+            const questionId = randomUUID();
+            await this.emitPersist({
+              type: "tool.started",
+              toolCallId,
+              name: action.name,
+              args: action.args,
+              description: question,
+            });
+            await this.emitPersist({
+              type: "user.question.requested",
+              questionId,
+              toolCallId,
+              question,
+              options,
+            });
+            const { answer, cancelled } = await this.questionEngine.request({
+              questionId,
+              toolCallId,
+              question,
+              options,
+            });
+            await this.emitPersist({
+              type: "user.question.resolved",
+              questionId,
+              answer,
+              cancelled,
+            });
+            if (cancelled) {
+              decisions.push({ type: "reject" });
+              await this.emitPersist({
+                type: "tool.failed",
+                toolCallId,
+                error: "Question cancelled",
+              });
+            } else {
+              decisions.push({ type: "approve" });
+              await this.emitPersist({
+                type: "tool.completed",
+                toolCallId,
+                output: answer,
+              });
+            }
+            continue;
+          }
 
           if (action.name === "execute") {
             const record =
@@ -560,7 +650,15 @@ export class AgentRuntime implements RuntimeController {
       }
 
       await this.sessions.touch(this.sessionId);
-      await this.emitPersist({ type: "runtime.status", status: "completed" });
+      const lsCfg = getLangSmithConfig();
+      const traceUrl = lsCfg.enabled
+        ? buildTraceUrl(this.threadId)
+        : undefined;
+      await this.emitPersist({
+        type: "runtime.status",
+        status: "completed",
+        ...(traceUrl ? { traceUrl } : {}),
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await this.emitPersist({

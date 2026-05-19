@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { randomUUID } from "node:crypto";
 import type { RuntimeController } from "../runtime/controller.js";
 import type { UIEvent, UserCommand } from "../runtime/events.js";
@@ -20,14 +20,17 @@ import {
   formatSessionInfo,
   parseSlashCommand,
 } from "../tui/slash-commands.js";
-import { loadSkillContent } from "../skills/list.js";
+import { loadSkillContent, listSkills } from "../skills/list.js";
 import { formatSkillActivationMessage } from "../skills/parse.js";
+import { notifyTerminal } from "../terminal/notify.js";
 
 export interface SessionActions {
   canSwitchSessions: boolean;
   switchSession?: (sessionId?: string) => Promise<string | undefined>;
   newSession?: () => Promise<string | undefined>;
   switchAgent?: (agentName: string) => Promise<string | undefined>;
+  /** Remount runtime with a different model (agent mode only). */
+  switchModel?: (modelId: string) => Promise<string | undefined>;
 }
 
 type LocalAction =
@@ -38,6 +41,7 @@ type LocalAction =
   | { type: "session-picker.toggle"; open?: boolean }
   | { type: "model-picker.toggle"; open?: boolean }
   | { type: "agent-picker.toggle"; open?: boolean }
+  | { type: "mcp-viewer.toggle"; open?: boolean }
   | { type: "model.set"; model: string }
   | { type: "agent.set"; agent: string }
   | { type: "tool.select"; toolCallId?: string }
@@ -45,10 +49,13 @@ type LocalAction =
   | { type: "system.message"; content: string }
   | { type: "clear.transcript" };
 
-function localReducer(
-  state: UIState & { composer: string; selectedToolId?: string },
-  action: LocalAction,
-): typeof state {
+type AppLocalState = UIState & {
+  composer: string;
+  selectedToolId?: string;
+  showMcpViewer: boolean;
+};
+
+function localReducer(state: AppLocalState, action: LocalAction): AppLocalState {
   switch (action.type) {
     case "event":
       return { ...state, ...reduceUIState(state, action.event) };
@@ -83,6 +90,21 @@ function localReducer(
         ...state,
         ...setAgentPickerOpen(state, action.open ?? !state.showAgentPicker),
       };
+    case "mcp-viewer.toggle": {
+      const open = action.open ?? !state.showMcpViewer;
+      return {
+        ...state,
+        showMcpViewer: open,
+        ...(open
+          ? {
+              showCommandPalette: false,
+              showSessionPicker: false,
+              showModelPicker: false,
+              showAgentPicker: false,
+            }
+          : {}),
+      };
+    }
     case "model.set":
       return { ...state, ...setModel(state, action.model) };
     case "agent.set":
@@ -121,6 +143,19 @@ function localReducer(
 export interface AppStateOptions {
   /** First user turn when started with `--skill` (agent mode). */
   skillLaunchMessage?: string;
+  /** Called when /theme or Ctrl+T is triggered (owned by App.tsx). */
+  onToggleTheme?: () => void;
+}
+
+function isAuthError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("api key") ||
+    lower.includes("apikey") ||
+    lower.includes("unauthorized") ||
+    lower.includes("authentication") ||
+    lower.includes("401")
+  );
 }
 
 export function useAppState(
@@ -134,7 +169,16 @@ export function useAppState(
     composer: "",
     gitBranch: undefined as string | undefined,
     selectedToolId: undefined,
+    showMcpViewer: false,
   }));
+
+  const [skillNames, setSkillNames] = useState<string[]>([]);
+
+  useEffect(() => {
+    void listSkills(cwd).then((skills) => {
+      setSkillNames(skills.map((s) => s.name));
+    });
+  }, [cwd]);
 
   useEffect(() => {
     void detectGitBranch(cwd).then((branch) => {
@@ -154,6 +198,21 @@ export function useAppState(
   useEffect(() => {
     const unsub = runtime.onEvent((event) => {
       dispatch({ type: "event", event });
+
+      if (event.type === "runtime.status" && event.status === "completed") {
+        notifyTerminal("deepvibe", "Run completed");
+      }
+      if (event.type === "approval.resolved" && event.decision === "approve") {
+        notifyTerminal("deepvibe", "Tool approved");
+      }
+
+      if (event.type === "runtime.error" && isAuthError(event.message)) {
+        dispatch({
+          type: "system.message",
+          content:
+            "⚠ API key missing or invalid. Set the provider env key (e.g. DEEPSEEK_API_KEY, DASHSCOPE_API_KEY) or add apiKey under [providers.<name>] in ~/.deepvibe/config.toml. Run `deepvibe doctor` for status.",
+        });
+      }
     });
     void runtime.start();
     return () => {
@@ -185,6 +244,17 @@ export function useAppState(
     const text = state.composer.trim();
     if (!text) return;
 
+    if (state.pendingUserQuestion) {
+      const id = state.pendingUserQuestion.questionId;
+      send({
+        type: "user.question.resolve",
+        questionId: id,
+        answer: text,
+      });
+      dispatch({ type: "composer.set", value: "" });
+      return;
+    }
+
     if (text === "/session") {
       pushSystem(
         formatSessionInfo(
@@ -193,6 +263,7 @@ export function useAppState(
           state.model,
           state.runtimeStatus,
           state.runtimeDetail,
+          state.traceUrl,
         ),
       );
       dispatch({ type: "composer.set", value: "" });
@@ -221,6 +292,10 @@ export function useAppState(
         return;
       case "agent-picker":
         dispatch({ type: "agent-picker.toggle", open: true });
+        dispatch({ type: "composer.set", value: "" });
+        return;
+      case "mcp-viewer":
+        dispatch({ type: "mcp-viewer.toggle", open: true });
         dispatch({ type: "composer.set", value: "" });
         return;
       case "interrupt":
@@ -276,6 +351,10 @@ export function useAppState(
         });
         return;
       }
+      case "toggle-theme":
+        dispatch({ type: "composer.set", value: "" });
+        options.onToggleTheme?.();
+        return;
       case "skill": {
         dispatch({ type: "composer.set", value: "" });
         void loadSkillContent(cwd, slash.name).then((skill) => {
@@ -305,9 +384,11 @@ export function useAppState(
     state.model,
     state.runtimeStatus,
     state.runtimeDetail,
+    state.pendingUserQuestion,
     pushSystem,
     sessionActions,
     cwd,
+    options.onToggleTheme,
   ]);
 
   const appendComposer = useCallback((chunk: string) => {
@@ -327,6 +408,18 @@ export function useAppState(
     [send, state.pendingApproval],
   );
 
+  const cancelUserQuestion = useCallback(() => {
+    const id = state.pendingUserQuestion?.questionId;
+    if (!id) return;
+    send({
+      type: "user.question.resolve",
+      questionId: id,
+      answer: "",
+      cancelled: true,
+    });
+    dispatch({ type: "composer.set", value: "" });
+  }, [send, state.pendingUserQuestion]);
+
   const interrupt = useCallback(() => {
     send({ type: "user.interrupt" });
   }, [send]);
@@ -341,12 +434,13 @@ export function useAppState(
   }, [send, state.pendingMcpTrust]);
 
   const composerDisabled =
-    isRunning ||
+    (isRunning && !state.pendingUserQuestion) ||
     Boolean(state.pendingApproval) ||
     Boolean(state.pendingMcpTrust) ||
     state.showSessionPicker ||
     state.showModelPicker ||
-    state.showAgentPicker;
+    state.showAgentPicker ||
+    state.showMcpViewer;
 
   const closeSessionPicker = useCallback(() => {
     dispatch({ type: "session-picker.toggle", open: false });
@@ -360,12 +454,27 @@ export function useAppState(
     dispatch({ type: "agent-picker.toggle", open: false });
   }, []);
 
+  const closeMcpViewer = useCallback(() => {
+    dispatch({ type: "mcp-viewer.toggle", open: false });
+  }, []);
+
   const selectModel = useCallback(
     (modelId: string) => {
       dispatch({ type: "model.set", model: modelId });
-      pushSystem(`Model set to ${modelId} (restart agent run to apply if needed).`);
+      if (sessionActions?.switchModel) {
+        if (isRunning) {
+          pushSystem("Interrupt the current run first (/interrupt).");
+          return;
+        }
+        void sessionActions.switchModel(modelId).then((err) => {
+          if (err) pushSystem(err);
+          else pushSystem(`Model switched to ${modelId}. New session started.`);
+        });
+      } else {
+        pushSystem(`Model set to ${modelId} (restart agent run to apply).`);
+      }
     },
-    [pushSystem],
+    [pushSystem, sessionActions, isRunning],
   );
 
   const selectSession = useCallback(
@@ -414,10 +523,12 @@ export function useAppState(
 
   return {
     state,
+    skillNames,
     submit,
     appendComposer,
     setComposer,
     resolveApproval,
+    cancelUserQuestion,
     resolveMcpTrust,
     interrupt,
     composerDisabled,
@@ -425,8 +536,10 @@ export function useAppState(
     closeSessionPicker,
     closeModelPicker,
     closeAgentPicker,
+    closeMcpViewer,
     selectModel,
     selectSession,
     selectAgent,
+    pushSystem,
   };
 }

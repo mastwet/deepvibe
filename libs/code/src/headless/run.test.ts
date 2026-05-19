@@ -144,6 +144,24 @@ describe("runHeadless", () => {
     expect(exitCode).toBe(EXIT_CODE_TIMEOUT);
   });
 
+  it("json mode suppresses stdout streaming", async () => {
+    const runtime = createMockRuntime(async (emit) => {
+      emit({ type: "runtime.status", status: "running" });
+      emit({ type: "assistant.delta", messageId: "m1", delta: "hi" });
+      emit({ type: "assistant.completed", messageId: "m1", content: "hi" });
+      emit({ type: "runtime.status", status: "completed" });
+    });
+
+    const { exitCode } = await runHeadless({
+      prompt: "say hi",
+      json: true,
+      runtime,
+    });
+
+    expect(exitCode).toBe(0);
+    expect(stdoutSpy).not.toHaveBeenCalled();
+  });
+
   it("max-turns interrupts after N assistant completions", async () => {
     const runtime = createMockRuntime(async (emit) => {
       emit({ type: "runtime.status", status: "running" });

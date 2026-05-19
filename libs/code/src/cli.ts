@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { runHeadless } from "./headless/run.js";
+import { buildHeadlessJsonOutput } from "./headless/json-output.js";
 import { parseHeadlessCli } from "./headless/options.js";
 import { loadConfig } from "./config/loader.js";
 import { parseSandboxFlag, SANDBOX_CLI_CHOICES } from "./sandbox/cli-parse.js";
@@ -88,7 +89,7 @@ Options:
   --allow <tools>                Comma-separated tools allowed without prompt (tool-level)
   --shell-allow-list <mode>      Shell execute policy: recommended | all | comma list
   --session <id>                 Resume session by id (with --agent / --headless)
-  --model <id>                   Model ref, e.g. anthropic:claude-sonnet-4-20250514 or openai:gpt-4.1
+  --model <id>                   Model ref, e.g. openai:gpt-5.4 or deepseek:deepseek-chat
   --skill <name>                 Load a skill at startup (agent / headless)
   --sandbox <${SANDBOX_CLI_CHOICES}>  Execution backend (or DEEPAGENTS_SANDBOX)
   --mcp-config <path>            MCP config file (overrides config mcpConfigPath)
@@ -97,13 +98,15 @@ Options:
 Headless (--headless):
   -q, --quiet                    Print only final assistant text (no streaming)
   --no-stream                    Buffer assistant text, write once per message
+  --json                         Emit final result as JSON (events + finalMessage)
   --max-turns <N>                Stop after N assistant completions
   --timeout <seconds>            Exit 124 if the run exceeds the limit
   --stdin                        Read prompt from stdin (no positional prompt)
 
 Environment:
-  ANTHROPIC_API_KEY              For anthropic: models (--agent, --headless, sessions --llm)
-  OPENAI_API_KEY                 For openai: models
+  OPENAI_API_KEY                 Default openai: models (e.g. gpt-5.4)
+  DEEPSEEK_API_KEY, DASHSCOPE_API_KEY, …  For domestic providers (see deepvibe doctor)
+  ANTHROPIC_API_KEY              Optional, for anthropic: models if configured manually
   MODAL_TOKEN_ID / MODAL_TOKEN_SECRET   For --sandbox modal
   DENO_DEPLOY_TOKEN              For --sandbox deno
   DAYTONA_API_KEY                For --sandbox daytona
@@ -315,7 +318,7 @@ async function main(): Promise<void> {
       const prompt = skillPrefix
         ? `${skillPrefix}\n\n---\n\n${parsed.prompt}`
         : parsed.prompt;
-      const { exitCode } = await runHeadless({
+      const { exitCode, events } = await runHeadless({
         prompt,
         cwd: workingDir,
         allowTools: parsed.allowTools ?? allowTools,
@@ -326,13 +329,19 @@ async function main(): Promise<void> {
         sessionStoragePath: config.sessionStoragePath,
         sandboxProvider: parsed.sandboxProvider ?? sandboxProvider,
         shellAllowList: parsed.shellAllowList ?? shellAllowList,
-        quiet: parsed.quiet,
+        quiet: parsed.quiet || parsed.json,
         noStream: parsed.noStream,
+        json: parsed.json,
         maxTurns: parsed.maxTurns,
         timeoutSeconds: parsed.timeoutSeconds,
         mcpConfigPath: parsed.mcpConfigPath ?? mcpFlags.mcpConfigPath,
         noMcp: parsed.noMcp ?? mcpFlags.noMcp,
       });
+      if (parsed.json) {
+        console.log(
+          JSON.stringify(buildHeadlessJsonOutput(exitCode, events), null, 2),
+        );
+      }
       process.exit(exitCode);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

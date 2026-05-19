@@ -30,11 +30,11 @@ function harnessProfileKey(
       modelName?: string;
     };
     const bare =
-      record.model ?? record.model_name ?? record.modelName ?? "claude-sonnet-4-20250514";
+      record.model ?? record.model_name ?? record.modelName ?? "gpt-5.4";
     const ref = parseModelRef(bare);
     return `${ref.provider}:${ref.model}`;
   }
-  return "anthropic:claude-sonnet-4-20250514";
+  return "openai:gpt-5.4";
 }
 
 function registerSummarizationExclusion(profileKey: string): void {

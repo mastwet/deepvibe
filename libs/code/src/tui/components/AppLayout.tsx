@@ -8,8 +8,9 @@ import {
 } from "@hermes/ink";
 import { useMemo, useRef } from "react";
 import type { UIState } from "../../runtime/reducer.js";
-import type { SessionActions } from "../../app/useAppState.js";
+import type { SandboxProvider } from "../../sandbox/types.js";
 import { ApprovalPrompt } from "./ApprovalPrompt.js";
+import { AskUserPrompt } from "./AskUserPrompt.js";
 import { McpTrustPrompt } from "./McpTrustPrompt.js";
 import { CommandPalette } from "./CommandPalette.js";
 import { Composer } from "./Composer.js";
@@ -28,44 +29,79 @@ import { useVirtualHistory } from "../hooks/useVirtualHistory.js";
 import { multilineKeyHint } from "../../terminal/platform.js";
 
 export interface AppLayoutProps {
-  state: UIState & { composer: string; selectedToolId?: string };
+  state: UIState & { composer: string; selectedToolId?: string; showMcpViewer?: boolean };
   composerDisabled: boolean;
   onToggleTool: (id: string) => void;
-  sessionActions?: SessionActions;
+  sandboxProvider?: SandboxProvider;
+  /** MCP tool names active in this session (passed to McpViewer). */
+  loadedMcpToolNames?: string[];
   onCloseSessionPicker: () => void;
   onCloseModelPicker: () => void;
   onCloseAgentPicker: () => void;
+  onCloseMcpViewer: () => void;
   onSelectSession: (sessionId: string) => void;
   onSelectModel: (modelId: string) => void;
   onSelectAgent: (agentName: string) => void;
+  onModelSystemMessage?: (content: string) => void;
+}
+
+function WelcomeGuide() {
+  return (
+    <Box flexDirection="column" marginY={1} paddingX={1}>
+      <Fg bold c="accent">
+        Welcome to deepvibe
+      </Fg>
+      <Fg c="muted">Your terminal coding agent — powered by deepagents.</Fg>
+      <Box marginTop={1} flexDirection="column">
+        <Fg c="text">Quick start:</Fg>
+        <Fg c="muted">  · Type a task and press Enter to start</Fg>
+        <Fg c="muted">  · Ctrl+P or /help   command palette</Fg>
+        <Fg c="muted">  · /model             pick model · E API endpoint</Fg>
+        <Fg c="muted">  · /sessions          manage sessions</Fg>
+        <Fg c="muted">  · /theme or Ctrl+T   toggle dark/light</Fg>
+        <Fg c="muted">  · /clear all         clear transcript</Fg>
+        <Fg c="muted">  · Ctrl+C             interrupt / quit</Fg>
+      </Box>
+      <Box marginTop={1}>
+        <Fg c="muted">Demo mode — send any message to begin.</Fg>
+      </Box>
+    </Box>
+  );
 }
 
 function EmptyState({ status }: { status: UIState["runtimeStatus"] }) {
-  const messages: Record<UIState["runtimeStatus"], string> = {
-    idle: "Send a message to start. Demo mode — no API keys needed.",
+  if (status === "idle") {
+    return <WelcomeGuide />;
+  }
+  const messages: Partial<Record<UIState["runtimeStatus"], string>> = {
     loading: "Starting…",
     running: "Agent is working…",
     interrupted: "Run interrupted. Send another message to continue.",
     failed: "Something went wrong. Check the status bar.",
     completed: "Run completed. Send another message to continue.",
   };
-  return (
+  const msg = messages[status];
+  return msg ? (
     <Box flexDirection="column" marginY={1}>
-      <Fg c="muted">{messages[status]}</Fg>
+      <Fg c="muted">{msg}</Fg>
     </Box>
-  );
+  ) : null;
 }
 
 export function AppLayout({
   state,
   composerDisabled,
   onToggleTool,
+  sandboxProvider,
+  loadedMcpToolNames = [],
   onCloseSessionPicker,
   onCloseModelPicker,
   onCloseAgentPicker,
+  onCloseMcpViewer,
   onSelectSession,
   onSelectModel,
   onSelectAgent,
+  onModelSystemMessage,
 }: AppLayoutProps) {
   const { stdout } = useStdout();
   const cols = stdout?.columns ?? 80;
@@ -169,6 +205,10 @@ export function AppLayout({
           <McpTrustPrompt trust={state.pendingMcpTrust} />
         ) : null}
 
+        {state.pendingUserQuestion ? (
+          <AskUserPrompt question={state.pendingUserQuestion} />
+        ) : null}
+
         {state.pendingApproval ? (
           <ApprovalPrompt approval={state.pendingApproval} />
         ) : null}
@@ -178,14 +218,18 @@ export function AppLayout({
             showSessionPicker={state.showSessionPicker}
             showModelPicker={state.showModelPicker}
             showAgentPicker={state.showAgentPicker}
+            showMcpViewer={state.showMcpViewer ?? false}
             currentModel={state.model}
             currentAgent={state.activeAgent}
+            loadedMcpToolNames={loadedMcpToolNames}
             onCloseSessionPicker={onCloseSessionPicker}
             onCloseModelPicker={onCloseModelPicker}
             onCloseAgentPicker={onCloseAgentPicker}
+            onCloseMcpViewer={onCloseMcpViewer}
             onSelectSession={onSelectSession}
             onSelectModel={onSelectModel}
             onSelectAgent={onSelectAgent}
+            onModelSystemMessage={onModelSystemMessage}
           />
           <Composer
             value={state.composer}
@@ -202,12 +246,15 @@ export function AppLayout({
           runtimeStatus={state.runtimeStatus}
           runtimeDetail={state.runtimeDetail}
           tokenPlaceholder={state.tokenPlaceholder}
+          sessionId={state.sessionId}
+          sandboxProvider={sandboxProvider}
+          traceUrl={state.traceUrl}
         />
 
         <Box marginTop={0}>
           <Fg c="muted">
             Ctrl+C interrupt/quit · {multilineKeyHint()} newline · Ctrl+P /help ·
-            /sessions · /model · /agent · Tab tool
+            Ctrl+T theme · /sessions · /model · /agent · Tab tool
           </Fg>
         </Box>
       </Box>

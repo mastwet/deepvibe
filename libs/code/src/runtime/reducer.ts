@@ -63,6 +63,13 @@ export interface McpTrustState {
   configPath?: string;
 }
 
+export interface UserQuestionState {
+  questionId: string;
+  toolCallId: string;
+  question: string;
+  options?: string[];
+}
+
 export interface SessionUsageTotals {
   inputTokens: number;
   outputTokens: number;
@@ -80,9 +87,11 @@ export interface UIState {
   runtimeStatus: RuntimeStatus;
   runtimeDetail?: string;
   runtimeError?: string;
+  traceUrl?: string;
   messages: TranscriptMessage[];
   toolCalls: Record<string, ToolCallState>;
   pendingApproval?: ApprovalState;
+  pendingUserQuestion?: UserQuestionState;
   pendingMcpTrust?: McpTrustState;
   approvalHistory: Array<{
     approvalId: string;
@@ -282,6 +291,23 @@ export function reduceUIState(state: UIState, event: UIEvent): UIState {
         ],
       };
 
+    case "user.question.requested":
+      return {
+        ...state,
+        pendingUserQuestion: {
+          questionId: event.questionId,
+          toolCallId: event.toolCallId,
+          question: event.question,
+          options: event.options,
+        },
+      };
+
+    case "user.question.resolved":
+      return {
+        ...state,
+        pendingUserQuestion: undefined,
+      };
+
     case "runtime.status":
       return {
         ...state,
@@ -289,6 +315,7 @@ export function reduceUIState(state: UIState, event: UIEvent): UIState {
         runtimeDetail: event.detail,
         runtimeError:
           event.status === "failed" ? state.runtimeError : undefined,
+        traceUrl: event.traceUrl ?? state.traceUrl,
       };
 
     case "runtime.error":

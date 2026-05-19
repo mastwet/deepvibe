@@ -1,102 +1,41 @@
 # deepvibe
 
-Terminal coding agent with a Hermes-inspired TUI, built on [deepagents](https://www.npmjs.com/package/deepagents).
+Monorepo for **deepvibe** — a terminal coding agent with a Hermes-inspired TUI, built on [deepagents](https://www.npmjs.com/package/deepagents).
 
-## Quick start
+## Start here
+
+All product documentation, install steps, and the 15-minute quick start live in the CLI package:
+
+**→ [libs/code/README.md](./libs/code/README.md)**
+
+| Topic | Doc |
+| --- | --- |
+| Install (npm / pnpm / npx / Windows) | [docs/install.md](./docs/install.md) |
+| Migrate from `dcode` / `@deepagents/code` | [docs/migration-from-deepagents-code.md](./docs/migration-from-deepagents-code.md) |
+| v1.0.0 changelog (W1–W4) | [docs/releases/1.0.0.md](./docs/releases/1.0.0.md) |
+
+## Monorepo quick start
 
 ```bash
 pnpm install
 pnpm build
-deepvibe init          # first-time ~/.deepvibe setup (reads legacy ~/.deepagents-js if present)
-pnpm demo              # offline demo TUI (default)
-pnpm --filter @deepvibe/code exec deepvibe --agent   # real agent (ANTHROPIC_API_KEY)
+pnpm --filter @deepvibe/code exec deepvibe init
+pnpm demo
 ```
 
-After `pnpm build`, the `deepvibe` binary is available via `pnpm --filter @deepvibe/code exec deepvibe …` or `node libs/code/dist/cli.mjs`.
-
-### Headless (CI / scripting)
+Agent mode (needs `OPENAI_API_KEY` for default `openai:gpt-5.4`):
 
 ```bash
-deepvibe --headless "List files in the project" --allow read_file,ls
+pnpm --filter @deepvibe/code exec deepvibe --agent
 ```
-
-### Sessions & diagnostics
-
-```bash
-deepvibe sessions list
-deepvibe sessions resume [session-id]   # agent TUI, latest if id omitted
-deepvibe --resume                      # shorthand for latest session
-deepvibe sessions export <session-id>
-deepvibe sessions compact <session-id>
-deepvibe doctor
-```
-
-Copy example configs to `~/.deepvibe/` (or keep using `~/.deepagents-js/`):
-
-- `libs/code/docs/mcp.example.json` → `mcp.json` (MCP tools; trust prompt on first `--agent` run)
-- `libs/code/docs/config.example.json` → `config.json` (sandbox, model, paths)
-
-### Remote sandbox
-
-```bash
-# Modal (needs MODAL_TOKEN_ID + MODAL_TOKEN_SECRET)
-deepvibe --agent --sandbox modal
-
-# Deno Deploy (needs DENO_DEPLOY_TOKEN)
-deepvibe --agent --sandbox deno
-```
-
-Optional packages: `@langchain/modal`, `@langchain/deno` (installed via `pnpm install` optional deps).
-
-### LLM session summary
-
-```bash
-deepvibe sessions compact <session-id> --llm
-deepvibe sessions compact <session-id> --replace   # backup + replace transcript
-```
-
-Long agent threads auto-summarize via **deepagents** built-in middleware; the TUI shows `session.summarized` when context is compressed.
-
-```bash
-deepvibe agents init              # AGENTS.md in cwd
-deepvibe doctor                   # env + npm update check
-```
-
-`task` subagents show live nested output on the tool row; token usage includes an estimated USD cost (configurable via `modelPricing` in config).
-
-### Summarization, MCP OAuth, diff preview
-
-Configure agent-thread summarization in `~/.deepagents-js/config.json`:
-
-```json
-"summarization": {
-  "trigger": { "type": "fraction", "value": 0.85 },
-  "keep": { "type": "messages", "value": 25 }
-}
-```
-
-HTTP MCP servers with OAuth (`libs/code/docs/mcp.example.json`):
-
-```bash
-deepvibe mcp auth remote-api
-```
-
-Approvals show a colored unified diff for `write_file`, `edit_file`, and `execute`. On Windows use **Ctrl+Enter** for multiline input (Shift+Enter elsewhere).
-
-Config: `~/.deepvibe/config.json` · Sessions: `~/.deepvibe/sessions/` · MCP: `~/.deepvibe/mcp.json`
-
-Agent mode uses **real LangGraph message streaming** (no duplicate `invoke` per turn) and reads HITL interrupts from `graph.getState()`.
 
 ## Packages
 
-| Package | CLI | Description |
+| Package | CLI | Role |
 | --- | --- | --- |
-| `@deepvibe/code` | `deepvibe` | TUI, runtime controller, demo & agent modes |
+| `@deepvibe/code` | `deepvibe` | Product CLI, TUI, sessions, config (`libs/code`) |
+| `@hermes/ink` | — | Shared Ink UI primitives |
 
-## Docs
+## Requirements
 
-- [Event contract](libs/code/docs/event-contract.md)
-
-## Reference
-
-Implementation plan: `refer/deepagentsjs/docs/deepagent-code-js-implementation-plan.md`
+Node.js ≥ 20 · pnpm 10+ (see `packageManager` in root `package.json`)

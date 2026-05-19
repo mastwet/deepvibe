@@ -4,7 +4,7 @@ import { parseConfigToml } from "./toml-loader.js";
 describe("parseConfigToml", () => {
   it("parses sandbox and shell sections", () => {
     const config = parseConfigToml(`
-defaultModel = "anthropic:claude-sonnet-4-20250514"
+defaultModel = "openai:gpt-5.4"
 
 [sandbox]
 provider = "daytona"
@@ -18,7 +18,7 @@ allowList = "recommended"
 [approval]
 policy = "allowlist"
 `);
-    expect(config.defaultModel).toContain("anthropic");
+    expect(config.defaultModel).toContain("openai");
     expect(config.sandbox?.provider).toBe("daytona");
     expect(config.sandbox?.daytona?.timeout).toBe(600);
     expect(config.shell?.allowList).toBe("recommended");

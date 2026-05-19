@@ -21,17 +21,16 @@ import { resolveConfigDir, resolveConfigPath } from "../config/paths.js";
 import { formatAllowListSummary } from "../approvals/shell-policy.js";
 import { getRegisteredSandboxProviders } from "../sandbox/registry.js";
 import { ensureSandboxProvidersRegistered } from "../sandbox/register-providers.js";
-import {
-  isProviderConfigured,
-  PROVIDER_ENV_KEYS,
-} from "../model/registry.js";
-import type { ProviderId } from "../model/types.js";
+import { isProviderConfigured, PROVIDER_ENV_KEYS } from "../model/registry.js";
+import { resolveProviderBaseURL } from "../model/provider-config.js";
+import { PROVIDER_IDS, PROVIDERS } from "../model/providers-meta.js";
 import { resolveModelId } from "../model/resolve.js";
 import {
   runSessionsListWithStore,
   type SessionsDeleteOptions,
   type SessionsListOptions,
 } from "./sessions-list.js";
+import { getLangSmithConfig } from "../observability/langsmith.js";
 
 export async function runSessionsList(
   options: SessionsListOptions = {
@@ -151,15 +150,21 @@ export async function runDoctor(options: { checkUpdates?: boolean } = {}): Promi
   );
   console.log(`checkpoints: ${config.checkpointDatabasePath}`);
   console.log(`cwd: ${workingDir}`);
-  const providerIds: ProviderId[] = ["anthropic", "openai"];
   console.log("model providers:");
-  for (const provider of providerIds) {
+  for (const provider of PROVIDER_IDS) {
     const envKey = PROVIDER_ENV_KEYS[provider];
-    const configured = isProviderConfigured(provider);
-    const inConfig = Boolean(config.providers?.[provider]);
+    const meta = PROVIDERS[provider];
+    const configured = isProviderConfigured(provider, config);
+    const inConfig = Boolean(config.providers?.[provider]?.apiKey);
+    const base = resolveProviderBaseURL(provider, config.providers?.[provider]);
     console.log(
-      `  ${provider}: ${envKey}=${configured ? "set" : "missing"}${inConfig ? " (in config.providers)" : ""}`,
+      `  ${provider} (${meta.displayName}): ${envKey}=${configured ? "set" : "missing"}${inConfig ? " (config apiKey)" : ""}`,
     );
+    if (base) {
+      console.log(`    endpoint: ${base}`);
+    } else if (provider === "openai" || provider === "anthropic") {
+      console.log(`    endpoint: (official default)`);
+    }
   }
   console.log(
     `defaultModel: ${resolveModelId(config.defaultModel, config)}`,
@@ -219,6 +224,11 @@ export async function runDoctor(options: { checkUpdates?: boolean } = {}): Promi
   );
   console.log(`MCP OAuth: ${CLI_NAME} mcp auth <server> (HTTP servers with oauth block)`);
 
+  const ls = getLangSmithConfig();
+  console.log(
+    `LangSmith tracing: ${ls.enabled ? "enabled" : "disabled"}${ls.enabled ? ` (project: ${ls.projectName})` : " (set LANGCHAIN_API_KEY or LANGSMITH_API_KEY to enable)"}`,
+  );
+
   if (options.checkUpdates !== false) {
     const version = await checkForUpdates();
     console.log(`\npackage: ${PACKAGE_NAME}@${version.current}`);
@@ -227,7 +237,7 @@ export async function runDoctor(options: { checkUpdates?: boolean } = {}): Promi
     }
     if (version.updateAvailable) {
       console.log(
-        `update available: pnpm add -g ${PACKAGE_NAME}@${version.latest}`,
+        `update available: pnpm add -g ${PACKAGE_NAME}@latest`,
       );
     } else if (version.error) {
       console.log(`update check: skipped (${version.error})`);

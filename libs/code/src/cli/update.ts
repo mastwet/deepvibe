@@ -23,7 +23,7 @@ export async function runUpdate(options: UpdateOptions = {}): Promise<void> {
 
   if (version.updateAvailable) {
     console.log(`\nUpdate available:`);
-    console.log(`  pnpm add -g ${PACKAGE_NAME}@${version.latest}`);
+    console.log(`  pnpm add -g ${PACKAGE_NAME}@latest`);
     process.exit(options.checkOnly ? 1 : 0);
   }
 

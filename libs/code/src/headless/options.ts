@@ -12,6 +12,7 @@ export const EXIT_CODE_TIMEOUT = 124;
 export interface HeadlessCliFlags {
   quiet: boolean;
   noStream: boolean;
+  json: boolean;
   maxTurns?: number;
   timeoutSeconds?: number;
   stdin: boolean;
@@ -34,6 +35,7 @@ const HEADLESS_ONLY = new Set([
   "-q",
   "--no-stream",
   "--stdin",
+  "--json",
 ]);
 
 const TAKES_VALUE = new Set([
@@ -96,7 +98,8 @@ export function parseHeadlessArgv(
   headlessIdx: number,
 ): Omit<ParsedHeadlessArgv, "prompt"> & { promptParts: string[] } {
   const quiet = args.includes("--quiet") || args.includes("-q");
-  const noStream = args.includes("--no-stream");
+  const noStream = args.includes("--no-stream") || args.includes("--json");
+  const json = args.includes("--json");
   const stdin = args.includes("--stdin");
 
   const maxTurnsIdx = args.indexOf("--max-turns");
@@ -137,6 +140,7 @@ export function parseHeadlessArgv(
   return {
     quiet,
     noStream,
+    json,
     maxTurns,
     timeoutSeconds,
     stdin,

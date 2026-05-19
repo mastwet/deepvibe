@@ -1,6 +1,8 @@
 node_modules/
 dist/
+build/
 .omc/
+# Local reference clones (deepagents, hermes-agent, etc.) with examples/
 refer/
 .turbo/
 coverage/
@@ -11,3 +13,5 @@ coverage/
 !.env.example
 *.tsbuildinfo
 .pnpm-store/
+# Pack / release artifacts
+*.tgz

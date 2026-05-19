@@ -9,12 +9,14 @@ export type SlashCommandResult =
   | { type: "session-picker" }
   | { type: "model-picker" }
   | { type: "agent-picker" }
+  | { type: "mcp-viewer" }
   | { type: "interrupt" }
   | { type: "clear-composer" }
   | { type: "clear-transcript" }
   | { type: "switch-session"; sessionId?: string }
   | { type: "new-session" }
   | { type: "skill"; name: string }
+  | { type: "toggle-theme" }
   | { type: "system"; content: string }
   | { type: "pass-through" };
 
@@ -49,6 +51,8 @@ export function parseSlashCommand(input: string): SlashCommandResult {
     case "/agent":
     case "/agents":
       return { type: "agent-picker" };
+    case "/mcp":
+      return { type: "mcp-viewer" };
     case "/doctor":
       return {
         type: "system",
@@ -58,6 +62,8 @@ export function parseSlashCommand(input: string): SlashCommandResult {
       return { type: "switch-session", sessionId: arg || undefined };
     case "/new":
       return { type: "new-session" };
+    case "/theme":
+      return { type: "toggle-theme" };
     case "/skill":
       if (!arg) {
         return {
@@ -104,14 +110,19 @@ export function formatSessionInfo(
   model: string,
   status: string,
   detail?: string,
+  traceUrl?: string,
 ): string {
   if (!sessionId) {
     return "No active session (demo mode or not started).";
   }
-  return [
+  const lines = [
     `Session: ${sessionId}`,
     `cwd: ${cwd}`,
     `model: ${model}`,
     `status: ${status}${detail ? ` (${detail})` : ""}`,
-  ].join("\n");
+  ];
+  if (traceUrl) {
+    lines.push(`trace: ${traceUrl}`);
+  }
+  return lines.join("\n");
 }

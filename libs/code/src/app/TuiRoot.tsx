@@ -131,11 +131,45 @@ export function TuiRoot({
     [],
   );
 
+  const switchModel = useCallback(
+    async (modelId: string): Promise<string | undefined> => {
+      if (!launchOptionsRef.current.useAgent) {
+        return "Model remount requires agent mode (deepvibe --agent).";
+      }
+
+      await runtimeRef.current.stop();
+
+      const runtime = await createAgentRuntime({
+        cwd: launchOptionsRef.current.cwd,
+        agentName: launchOptionsRef.current.agentName,
+        model: modelId,
+        allowTools: launchOptionsRef.current.allowTools,
+        sandboxProvider: launchOptionsRef.current.sandboxProvider,
+        shellAllowList: launchOptionsRef.current.shellAllowList,
+        skillName: launchOptionsRef.current.skillName,
+      });
+
+      launchOptionsRef.current = {
+        ...launchOptionsRef.current,
+        model: modelId,
+      };
+
+      setBundle((prev) => ({
+        key: prev.key + 1,
+        runtime,
+        cwd: launchOptionsRef.current.cwd,
+      }));
+      return undefined;
+    },
+    [],
+  );
+
   const sessionActions: SessionActions = {
     canSwitchSessions: options.useAgent,
     switchSession,
     newSession,
     switchAgent,
+    switchModel,
   };
 
   return (
@@ -145,6 +179,7 @@ export function TuiRoot({
       cwd={bundle.cwd}
       sessionActions={sessionActions}
       skillLaunchMessage={skillLaunchMessage}
+      sandboxProvider={options.sandboxProvider}
     />
   );
 }

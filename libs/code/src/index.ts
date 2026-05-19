@@ -68,6 +68,16 @@ export {
   isProviderConfigured,
   PROVIDER_ENV_KEYS,
 } from "./model/registry.js";
+export {
+  PROVIDER_IDS,
+  PROVIDERS,
+  CN_PROVIDER_IDS,
+} from "./model/providers-meta.js";
+export {
+  resolveProviderBaseURL,
+  ENDPOINT_CONFIGURABLE_PROVIDERS,
+} from "./model/provider-config.js";
+export { patchProviderConfig } from "./config/update-providers.js";
 export { listSelectableModels, BUILTIN_MODELS } from "./model/catalog.js";
 export {
   loadMcpConfig,
@@ -160,6 +170,10 @@ export type { SessionStorageMode } from "./config/types.js";
 export { createSqliteCheckpointer } from "./runtime/checkpointer.js";
 
 export { runHeadless, type HeadlessOptions } from "./headless/run.js";
+export {
+  buildHeadlessJsonOutput,
+  type HeadlessJsonOutput,
+} from "./headless/json-output.js";
 
 export {
   mapMessageChunkToEvents,

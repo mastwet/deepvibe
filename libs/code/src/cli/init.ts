@@ -36,8 +36,8 @@ export async function runInit(force = false): Promise<void> {
 
   const files: Array<{ src: string; dest: string }> = [
     {
-      src: join(pkgRoot, "docs", "config.example.json"),
-      dest: join(CONFIG_DIR, "config.json"),
+      src: join(pkgRoot, "docs", "config.example.toml"),
+      dest: join(CONFIG_DIR, "config.toml"),
     },
     {
       src: join(pkgRoot, "docs", "mcp.example.json"),
@@ -66,6 +66,6 @@ export async function runInit(force = false): Promise<void> {
 
   console.log(`ready: ${CONFIG_DIR}`);
   console.log(
-    `Next: set ANTHROPIC_API_KEY and run \`${CLI_NAME} --agent\` or \`${CLI_NAME} --demo\``,
+    `Next: set OPENAI_API_KEY (optional OPENAI_BASE_URL in config or env) and run \`${CLI_NAME} --agent\` or \`${CLI_NAME} --demo\``,
   );
 }

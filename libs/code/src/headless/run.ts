@@ -25,6 +25,8 @@ export interface HeadlessOptions {
   agentName?: string;
   quiet?: boolean;
   noStream?: boolean;
+  /** Suppress all stdout (caller prints JSON). */
+  json?: boolean;
   maxTurns?: number;
   timeoutSeconds?: number;
   skillName?: string;
@@ -55,11 +57,13 @@ interface OutputSink {
 function createOutputSink(options: HeadlessOptions): OutputSink {
   const quiet = options.quiet ?? false;
   const noStream = options.noStream ?? false;
+  const json = options.json ?? false;
   let quietBuffer = "";
   let streamBuffer = "";
 
   return {
     onEvent(event: UIEvent): void {
+      if (json) return;
       if (event.type !== "assistant.delta" || !event.delta) return;
 
       if (quiet) {
@@ -166,8 +170,17 @@ export async function runHeadless(
         }
       }
 
-      if (event.type === "runtime.error" && !options.quiet) {
+      if (event.type === "runtime.error" && !options.quiet && !options.json) {
         process.stderr.write(`\nError: ${event.message}\n`);
+      }
+
+      if (event.type === "user.question.requested") {
+        runtime.send({
+          type: "user.question.resolve",
+          questionId: event.questionId,
+          answer: "",
+          cancelled: true,
+        });
       }
 
       if (!isTerminalStatus(event)) return;

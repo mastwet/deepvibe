@@ -1,9 +1,11 @@
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
 import type { DeepAgentsCodeConfig } from "../config/types.js";
+import { providerEnvKey } from "./providers-meta.js";
 import {
   createChatModelForProvider,
   isProviderConfigured,
 } from "./registry.js";
+import type { ProviderId } from "./providers-meta.js";
 import {
   DEFAULT_MODEL_REF,
   formatModelRef,
@@ -11,17 +13,27 @@ import {
   type ModelRef,
 } from "./types.js";
 
+const ENV_MODEL_BY_PROVIDER: Partial<Record<ProviderId, string>> = {
+  anthropic: "ANTHROPIC_MODEL",
+  openai: "OPENAI_MODEL",
+  deepseek: "DEEPSEEK_MODEL",
+  dashscope: "DASHSCOPE_MODEL",
+  zhipu: "ZHIPU_MODEL",
+  moonshot: "MOONSHOT_MODEL",
+  baidu: "QIANFAN_MODEL",
+  doubao: "DOUBAO_MODEL",
+  minimax: "MINIMAX_MODEL",
+  hunyuan: "HUNYUAN_MODEL",
+};
+
 function envDefaultModelId(): string | undefined {
   if (process.env.DEEPAGENTS_MODEL?.trim()) {
     return process.env.DEEPAGENTS_MODEL.trim();
   }
-  if (process.env.ANTHROPIC_MODEL?.trim()) {
-    const bare = process.env.ANTHROPIC_MODEL.trim();
-    return bare.includes(":") ? bare : `anthropic:${bare}`;
-  }
-  if (process.env.OPENAI_MODEL?.trim()) {
-    const bare = process.env.OPENAI_MODEL.trim();
-    return bare.includes(":") ? bare : `openai:${bare}`;
+  for (const [provider, envName] of Object.entries(ENV_MODEL_BY_PROVIDER)) {
+    const bare = process.env[envName]?.trim();
+    if (!bare) continue;
+    return bare.includes(":") ? bare : `${provider}:${bare}`;
   }
   return undefined;
 }
@@ -50,10 +62,10 @@ export function resolveChatModel(
   config?: DeepAgentsCodeConfig,
 ): BaseChatModel {
   const ref = resolveModelRef(modelId, config);
-  if (!isProviderConfigured(ref.provider)) {
+  if (!isProviderConfigured(ref.provider, config)) {
     throw new Error(
       `${providerApiKeyLabel(ref.provider)} is required for ${formatModelRef(ref)}. ` +
-        `Use --demo for offline TUI.`,
+        `Set the key in the environment, [providers.${ref.provider}] in ~/.deepvibe/config.toml, or use --demo.`,
     );
   }
   return createChatModelForProvider(
@@ -63,5 +75,5 @@ export function resolveChatModel(
 }
 
 function providerApiKeyLabel(provider: ModelRef["provider"]): string {
-  return provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+  return providerEnvKey(provider);
 }
