@@ -8,6 +8,8 @@ import {
   setCommandPaletteOpen,
   setModel,
   setModelPickerOpen,
+  setAgentPickerOpen,
+  setActiveAgent,
   setSessionPickerOpen,
   toggleToolExpanded,
   type UIState,
@@ -18,11 +20,14 @@ import {
   formatSessionInfo,
   parseSlashCommand,
 } from "../tui/slash-commands.js";
+import { loadSkillContent } from "../skills/list.js";
+import { formatSkillActivationMessage } from "../skills/parse.js";
 
 export interface SessionActions {
   canSwitchSessions: boolean;
   switchSession?: (sessionId?: string) => Promise<string | undefined>;
   newSession?: () => Promise<string | undefined>;
+  switchAgent?: (agentName: string) => Promise<string | undefined>;
 }
 
 type LocalAction =
@@ -32,7 +37,9 @@ type LocalAction =
   | { type: "palette.toggle"; open?: boolean }
   | { type: "session-picker.toggle"; open?: boolean }
   | { type: "model-picker.toggle"; open?: boolean }
+  | { type: "agent-picker.toggle"; open?: boolean }
   | { type: "model.set"; model: string }
+  | { type: "agent.set"; agent: string }
   | { type: "tool.select"; toolCallId?: string }
   | { type: "git.branch"; branch: string }
   | { type: "system.message"; content: string }
@@ -71,8 +78,15 @@ function localReducer(
         ...state,
         ...setModelPickerOpen(state, action.open ?? !state.showModelPicker),
       };
+    case "agent-picker.toggle":
+      return {
+        ...state,
+        ...setAgentPickerOpen(state, action.open ?? !state.showAgentPicker),
+      };
     case "model.set":
       return { ...state, ...setModel(state, action.model) };
+    case "agent.set":
+      return { ...state, ...setActiveAgent(state, action.agent) };
     case "tool.select":
       return { ...state, selectedToolId: action.toolCallId };
     case "git.branch":
@@ -104,10 +118,16 @@ function localReducer(
   }
 }
 
+export interface AppStateOptions {
+  /** First user turn when started with `--skill` (agent mode). */
+  skillLaunchMessage?: string;
+}
+
 export function useAppState(
   runtime: RuntimeController,
   cwd: string,
   sessionActions?: SessionActions,
+  options: AppStateOptions = {},
 ) {
   const [state, dispatch] = useReducer(localReducer, undefined, () => ({
     ...initialUIState(cwd),
@@ -129,6 +149,8 @@ export function useAppState(
     runtimeRef.current.send(command);
   }, []);
 
+  const skillLaunchSent = useRef(false);
+
   useEffect(() => {
     const unsub = runtime.onEvent((event) => {
       dispatch({ type: "event", event });
@@ -139,6 +161,21 @@ export function useAppState(
       void runtime.stop();
     };
   }, [runtime]);
+
+  useEffect(() => {
+    const message = options.skillLaunchMessage;
+    if (!message || skillLaunchSent.current) return;
+
+    const unsub = runtime.onEvent((event) => {
+      if (event.type !== "runtime.status" || event.status !== "idle") return;
+      if (skillLaunchSent.current) return;
+      skillLaunchSent.current = true;
+      runtime.send({ type: "user.submit", content: message });
+      unsub();
+    });
+
+    return unsub;
+  }, [runtime, options.skillLaunchMessage]);
 
   const pushSystem = useCallback((content: string) => {
     dispatch({ type: "system.message", content });
@@ -180,6 +217,10 @@ export function useAppState(
         return;
       case "model-picker":
         dispatch({ type: "model-picker.toggle", open: true });
+        dispatch({ type: "composer.set", value: "" });
+        return;
+      case "agent-picker":
+        dispatch({ type: "agent-picker.toggle", open: true });
         dispatch({ type: "composer.set", value: "" });
         return;
       case "interrupt":
@@ -235,6 +276,21 @@ export function useAppState(
         });
         return;
       }
+      case "skill": {
+        dispatch({ type: "composer.set", value: "" });
+        void loadSkillContent(cwd, slash.name).then((skill) => {
+          if (!skill) {
+            pushSystem(
+              `Skill not found: ${slash.name}. Run \`deepvibe skills list\`.`,
+            );
+            return;
+          }
+          pushSystem(
+            formatSkillActivationMessage(skill.name, skill.content),
+          );
+        });
+        return;
+      }
       case "pass-through":
         break;
     }
@@ -251,6 +307,7 @@ export function useAppState(
     state.runtimeDetail,
     pushSystem,
     sessionActions,
+    cwd,
   ]);
 
   const appendComposer = useCallback((chunk: string) => {
@@ -288,7 +345,8 @@ export function useAppState(
     Boolean(state.pendingApproval) ||
     Boolean(state.pendingMcpTrust) ||
     state.showSessionPicker ||
-    state.showModelPicker;
+    state.showModelPicker ||
+    state.showAgentPicker;
 
   const closeSessionPicker = useCallback(() => {
     dispatch({ type: "session-picker.toggle", open: false });
@@ -296,6 +354,10 @@ export function useAppState(
 
   const closeModelPicker = useCallback(() => {
     dispatch({ type: "model-picker.toggle", open: false });
+  }, []);
+
+  const closeAgentPicker = useCallback(() => {
+    dispatch({ type: "agent-picker.toggle", open: false });
   }, []);
 
   const selectModel = useCallback(
@@ -325,6 +387,31 @@ export function useAppState(
     [isRunning, pushSystem, sessionActions],
   );
 
+  const selectAgent = useCallback(
+    (agentName: string) => {
+      dispatch({ type: "agent.set", agent: agentName });
+      if (!sessionActions?.canSwitchSessions) {
+        pushSystem(
+          "Agent profiles apply in agent mode. Restart with: deepvibe --agent",
+        );
+        return;
+      }
+      if (isRunning) {
+        pushSystem("Interrupt the current run first (/interrupt).");
+        return;
+      }
+      void sessionActions.switchAgent?.(agentName).then((err) => {
+        if (err) pushSystem(err);
+        else {
+          pushSystem(
+            `Agent profile set to ${agentName} (new session; AGENTS.md merged on next run).`,
+          );
+        }
+      });
+    },
+    [isRunning, pushSystem, sessionActions],
+  );
+
   return {
     state,
     submit,
@@ -337,7 +424,9 @@ export function useAppState(
     dispatch,
     closeSessionPicker,
     closeModelPicker,
+    closeAgentPicker,
     selectModel,
     selectSession,
+    selectAgent,
   };
 }

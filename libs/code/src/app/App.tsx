@@ -11,9 +11,15 @@ interface AppProps {
   runtime: RuntimeController;
   cwd: string;
   sessionActions?: SessionActions;
+  skillLaunchMessage?: string;
 }
 
-export function App({ runtime, cwd, sessionActions }: AppProps) {
+export function App({
+  runtime,
+  cwd,
+  sessionActions,
+  skillLaunchMessage,
+}: AppProps) {
   const { exit } = useApp();
   const {
     state,
@@ -27,9 +33,11 @@ export function App({ runtime, cwd, sessionActions }: AppProps) {
     dispatch,
     closeSessionPicker,
     closeModelPicker,
+    closeAgentPicker,
     selectModel,
     selectSession,
-  } = useAppState(runtime, cwd, sessionActions);
+    selectAgent,
+  } = useAppState(runtime, cwd, sessionActions, { skillLaunchMessage });
 
   const [shiftHeld, setShiftHeld] = useState(false);
   const blocked = isOverlayBlocking(state);
@@ -45,8 +53,16 @@ export function App({ runtime, cwd, sessionActions }: AppProps) {
           closeModelPicker();
           return;
         }
+        if (state.showAgentPicker) {
+          closeAgentPicker();
+          return;
+        }
       }
-      if (state.showSessionPicker || state.showModelPicker) {
+      if (
+        state.showSessionPicker ||
+        state.showModelPicker ||
+        state.showAgentPicker
+      ) {
         return;
       }
     }
@@ -71,6 +87,10 @@ export function App({ runtime, cwd, sessionActions }: AppProps) {
       }
       if (state.showModelPicker) {
         closeModelPicker();
+        return;
+      }
+      if (state.showAgentPicker) {
+        closeAgentPicker();
         return;
       }
       if (state.pendingApproval) {
@@ -176,8 +196,10 @@ export function App({ runtime, cwd, sessionActions }: AppProps) {
         onToggleTool={(id) => dispatch({ type: "tool.toggle", toolCallId: id })}
         onCloseSessionPicker={closeSessionPicker}
         onCloseModelPicker={closeModelPicker}
+        onCloseAgentPicker={closeAgentPicker}
         onSelectSession={selectSession}
         onSelectModel={selectModel}
+        onSelectAgent={selectAgent}
       />
     </ThemeProvider>
   );

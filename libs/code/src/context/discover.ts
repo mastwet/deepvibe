@@ -19,6 +19,7 @@ async function exists(path: string): Promise<boolean> {
  */
 export async function discoverMemoryPaths(
   projectCwd: string,
+  agentName?: string,
 ): Promise<string[]> {
   const candidates: string[] = [];
 
@@ -28,6 +29,9 @@ export async function discoverMemoryPaths(
   }
 
   const home = homedir();
+  if (agentName) {
+    candidates.push(join(home, ".deepvibe", "agents", agentName, "AGENTS.md"));
+  }
   candidates.push(join(home, ".deepvibe", "AGENTS.md"));
   candidates.push(join(home, ".deepagents-js", "AGENTS.md"));
   candidates.push(join(home, ".deepagents", "AGENTS.md"));

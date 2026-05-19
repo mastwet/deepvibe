@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLI_NAME } from "./constants.js";
 import { PREFERRED_CONFIG_DIR } from "../config/paths.js";
+import { createAgent } from "../agents/store.js";
+import { DEFAULT_AGENT_NAME } from "../agents/constants.js";
 
 const CONFIG_DIR = PREFERRED_CONFIG_DIR;
 
@@ -54,6 +56,14 @@ export async function runInit(force = false): Promise<void> {
 
   const sessionsDir = join(CONFIG_DIR, "sessions");
   await mkdir(sessionsDir, { recursive: true });
+
+  try {
+    await createAgent(DEFAULT_AGENT_NAME);
+    console.log(`ready: ${join(CONFIG_DIR, "agents", DEFAULT_AGENT_NAME)}`);
+  } catch {
+    /* profile may already exist */
+  }
+
   console.log(`ready: ${CONFIG_DIR}`);
   console.log(
     `Next: set ANTHROPIC_API_KEY and run \`${CLI_NAME} --agent\` or \`${CLI_NAME} --demo\``,

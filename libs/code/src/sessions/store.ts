@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { SessionRecord } from "./types.js";
+import type { SessionCreateOptions, SessionRecord } from "./types.js";
 import type { ISessionStore } from "./store-types.js";
 import { DEFAULT_CONFIG_DIR } from "../config/loader.js";
 import { transcriptPathFor } from "./transcript.js";
@@ -27,14 +27,19 @@ export class SessionStore implements ISessionStore {
     await mkdir(this.dir, { recursive: true });
   }
 
-  async create(cwd: string, model?: string): Promise<SessionRecord> {
+  async create(
+    cwd: string,
+    options: SessionCreateOptions = {},
+  ): Promise<SessionRecord> {
     await this.ensureDir();
     const now = new Date().toISOString();
     const record: SessionRecord = {
       version: 1,
       sessionId: randomUUID(),
       cwd,
-      model,
+      model: options.model,
+      agent: options.agent,
+      gitBranch: options.gitBranch,
       createdAt: now,
       updatedAt: now,
     };

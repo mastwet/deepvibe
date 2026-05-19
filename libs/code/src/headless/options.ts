@@ -1,4 +1,9 @@
 import { stdin as processStdin } from "node:process";
+import { parseAgentCliFlag } from "../agents/resolve.js";
+import { parseShellAllowListCli } from "../approvals/shell-policy.js";
+import type { ShellAllowList } from "../config/types.js";
+import { parseMcpCliFlags } from "../config/mcp-cli.js";
+import { parseSandboxFlag } from "../sandbox/cli-parse.js";
 import type { SandboxProvider } from "../sandbox/types.js";
 
 /** Exit code when `--timeout` elapses (GNU timeout convention). */
@@ -13,7 +18,11 @@ export interface HeadlessCliFlags {
   model?: string;
   allowTools?: string[];
   sessionId?: string;
+  agentName?: string;
   sandboxProvider?: SandboxProvider;
+  shellAllowList?: ShellAllowList;
+  mcpConfigPath?: string;
+  noMcp?: boolean;
 }
 
 export interface ParsedHeadlessArgv extends HeadlessCliFlags {
@@ -30,8 +39,12 @@ const HEADLESS_ONLY = new Set([
 const TAKES_VALUE = new Set([
   "--allow",
   "--session",
+  "--agent",
+  "-a",
   "--model",
   "--sandbox",
+  "--shell-allow-list",
+  "--mcp-config",
   "--max-turns",
   "--timeout",
 ]);
@@ -39,8 +52,11 @@ const TAKES_VALUE = new Set([
 const SHARED_SKIP = new Set([
   "--allow",
   "--session",
+  "--agent",
+  "-a",
   "--model",
   "--sandbox",
+  "--shell-allow-list",
   "--resume",
 ]);
 
@@ -66,14 +82,10 @@ function parseAllowList(args: string[]): string[] | undefined {
   return value.split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-function parseSandbox(args: string[]): SandboxProvider | undefined {
-  const idx = args.indexOf("--sandbox");
+function parseShellAllowList(args: string[]) {
+  const idx = args.indexOf("--shell-allow-list");
   if (idx === -1) return undefined;
-  const value = args[idx + 1] as SandboxProvider | undefined;
-  if (value === "local" || value === "modal" || value === "deno") {
-    return value;
-  }
-  return undefined;
+  return parseShellAllowListCli(args[idx + 1]);
 }
 
 /**
@@ -131,7 +143,10 @@ export function parseHeadlessArgv(
     model,
     allowTools: parseAllowList(args),
     sessionId,
-    sandboxProvider: parseSandbox(args),
+    agentName: parseAgentCliFlag(args),
+    sandboxProvider: parseSandboxFlag(args),
+    shellAllowList: parseShellAllowList(args),
+    ...parseMcpCliFlags(args),
     promptParts,
   };
 }

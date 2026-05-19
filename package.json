@@ -9,6 +9,7 @@
     "clean": "pnpm --filter \"./libs/*\" clean",
     "typecheck": "pnpm --filter \"./libs/*\" typecheck",
     "test": "pnpm --filter \"./libs/*\" test",
+    "test:integration": "pnpm --filter @deepvibe/code test:integration",
     "demo": "pnpm --filter @deepvibe/code demo",
     "deepvibe": "pnpm --filter @deepvibe/code exec deepvibe"
   },

@@ -1,4 +1,14 @@
-export type SandboxProvider = "local" | "modal" | "deno";
+export type SandboxProvider =
+  | "local"
+  | "modal"
+  | "deno"
+  | "daytona"
+  | "langsmith"
+  | "runloop"
+  | "agentcore";
+
+/** Providers with a registered backend factory (local + optional remotes). */
+export type ImplementedSandboxProvider = "local" | "modal" | "deno" | "daytona";
 
 export interface ModalSandboxOptions {
   imageName?: string;
@@ -10,10 +20,17 @@ export interface DenoSandboxOptions {
   timeout?: string;
 }
 
+export interface DaytonaSandboxOptions {
+  /** Command execution timeout in seconds (Daytona SDK). */
+  timeout?: number;
+  language?: "typescript" | "python" | "javascript";
+}
+
 export interface SandboxConfig {
   provider?: SandboxProvider;
   modal?: ModalSandboxOptions;
   deno?: DenoSandboxOptions;
+  daytona?: DaytonaSandboxOptions;
 }
 
 export interface SandboxHandle {

@@ -21,13 +21,19 @@ async function pathExists(path: string): Promise<boolean> {
  * Resolve active config directory: prefer `~/.deepvibe`, fall back to `~/.deepagents-js`.
  */
 export async function resolveConfigDir(): Promise<string> {
-  if (await pathExists(join(PREFERRED_CONFIG_DIR, "config.json"))) {
+  if (
+    (await pathExists(join(PREFERRED_CONFIG_DIR, "config.toml"))) ||
+    (await pathExists(join(PREFERRED_CONFIG_DIR, "config.json")))
+  ) {
     return PREFERRED_CONFIG_DIR;
   }
   if (await pathExists(PREFERRED_CONFIG_DIR)) {
     return PREFERRED_CONFIG_DIR;
   }
-  if (await pathExists(join(LEGACY_CONFIG_DIR, "config.json"))) {
+  if (
+    (await pathExists(join(LEGACY_CONFIG_DIR, "config.toml"))) ||
+    (await pathExists(join(LEGACY_CONFIG_DIR, "config.json")))
+  ) {
     return LEGACY_CONFIG_DIR;
   }
   if (await pathExists(LEGACY_CONFIG_DIR)) {
@@ -37,11 +43,15 @@ export async function resolveConfigDir(): Promise<string> {
 }
 
 export async function resolveConfigPath(): Promise<string> {
-  const preferred = join(PREFERRED_CONFIG_DIR, "config.json");
-  if (await pathExists(preferred)) return preferred;
-  const legacy = join(LEGACY_CONFIG_DIR, "config.json");
-  if (await pathExists(legacy)) return legacy;
-  return preferred;
+  const preferredToml = join(PREFERRED_CONFIG_DIR, "config.toml");
+  if (await pathExists(preferredToml)) return preferredToml;
+  const preferredJson = join(PREFERRED_CONFIG_DIR, "config.json");
+  if (await pathExists(preferredJson)) return preferredJson;
+  const legacyToml = join(LEGACY_CONFIG_DIR, "config.toml");
+  if (await pathExists(legacyToml)) return legacyToml;
+  const legacyJson = join(LEGACY_CONFIG_DIR, "config.json");
+  if (await pathExists(legacyJson)) return legacyJson;
+  return preferredToml;
 }
 
 export async function defaultMcpConfigPath(): Promise<string> {

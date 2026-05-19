@@ -29,4 +29,21 @@ describe("parseSlashCommand", () => {
   it("new starts fresh session", () => {
     expect(parseSlashCommand("/new").type).toBe("new-session");
   });
+
+  it("skill requires a name", () => {
+    const r = parseSlashCommand("/skill");
+    expect(r.type).toBe("system");
+  });
+
+  it("skill passes name", () => {
+    const r = parseSlashCommand("/skill web-research");
+    expect(r.type).toBe("skill");
+    if (r.type === "skill") {
+      expect(r.name).toBe("web-research");
+    }
+  });
+
+  it("recognizes agent picker", () => {
+    expect(parseSlashCommand("/agent").type).toBe("agent-picker");
+  });
 });

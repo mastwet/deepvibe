@@ -6,6 +6,7 @@ import { StatusIndicator } from "./StatusIndicator.js";
 
 interface StatusBarProps {
   model: string;
+  agent?: string;
   cwd: string;
   gitBranch?: string;
   runtimeStatus: RuntimeStatus;
@@ -24,6 +25,7 @@ const statusLabel: Record<RuntimeStatus, string> = {
 
 export function StatusBar({
   model,
+  agent,
   cwd,
   gitBranch,
   runtimeStatus,
@@ -49,6 +51,12 @@ export function StatusBar({
       paddingX={1}
     >
       <Fg c="accent">{model}</Fg>
+      {agent ? (
+        <>
+          <Fg c="muted"> │ </Fg>
+          <Fg c="tool">{agent}</Fg>
+        </>
+      ) : null}
       <Fg c="muted"> │ </Fg>
       <Fg c="text">{shortCwd}</Fg>
       {gitBranch ? (

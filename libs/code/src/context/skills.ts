@@ -16,10 +16,14 @@ async function exists(path: string): Promise<boolean> {
  */
 export async function discoverSkillPaths(
   projectCwd: string,
+  agentName?: string,
 ): Promise<string[]> {
   const candidates = [
     join(projectCwd, "skills"),
     join(projectCwd, ".deepagents", "skills"),
+    ...(agentName
+      ? [join(homedir(), ".deepvibe", "agents", agentName, "skills")]
+      : []),
     join(homedir(), ".deepvibe", "skills"),
     join(homedir(), ".deepagents-js", "skills"),
     join(homedir(), ".deepagents", "skills"),

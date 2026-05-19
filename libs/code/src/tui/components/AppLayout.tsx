@@ -34,8 +34,10 @@ export interface AppLayoutProps {
   sessionActions?: SessionActions;
   onCloseSessionPicker: () => void;
   onCloseModelPicker: () => void;
+  onCloseAgentPicker: () => void;
   onSelectSession: (sessionId: string) => void;
   onSelectModel: (modelId: string) => void;
+  onSelectAgent: (agentName: string) => void;
 }
 
 function EmptyState({ status }: { status: UIState["runtimeStatus"] }) {
@@ -60,8 +62,10 @@ export function AppLayout({
   onToggleTool,
   onCloseSessionPicker,
   onCloseModelPicker,
+  onCloseAgentPicker,
   onSelectSession,
   onSelectModel,
+  onSelectAgent,
 }: AppLayoutProps) {
   const { stdout } = useStdout();
   const cols = stdout?.columns ?? 80;
@@ -173,11 +177,15 @@ export function AppLayout({
           <FloatingOverlays
             showSessionPicker={state.showSessionPicker}
             showModelPicker={state.showModelPicker}
+            showAgentPicker={state.showAgentPicker}
             currentModel={state.model}
+            currentAgent={state.activeAgent}
             onCloseSessionPicker={onCloseSessionPicker}
             onCloseModelPicker={onCloseModelPicker}
+            onCloseAgentPicker={onCloseAgentPicker}
             onSelectSession={onSelectSession}
             onSelectModel={onSelectModel}
+            onSelectAgent={onSelectAgent}
           />
           <Composer
             value={state.composer}
@@ -188,6 +196,7 @@ export function AppLayout({
 
         <StatusBar
           model={state.model}
+          agent={state.activeAgent}
           cwd={state.cwd}
           gitBranch={state.gitBranch}
           runtimeStatus={state.runtimeStatus}
@@ -198,7 +207,7 @@ export function AppLayout({
         <Box marginTop={0}>
           <Fg c="muted">
             Ctrl+C interrupt/quit · {multilineKeyHint()} newline · Ctrl+P /help ·
-            /sessions picker · /model · Tab tool
+            /sessions · /model · /agent · Tab tool
           </Fg>
         </Box>
       </Box>

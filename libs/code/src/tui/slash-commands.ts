@@ -8,11 +8,13 @@ export type SlashCommandResult =
   | { type: "palette" }
   | { type: "session-picker" }
   | { type: "model-picker" }
+  | { type: "agent-picker" }
   | { type: "interrupt" }
   | { type: "clear-composer" }
   | { type: "clear-transcript" }
   | { type: "switch-session"; sessionId?: string }
   | { type: "new-session" }
+  | { type: "skill"; name: string }
   | { type: "system"; content: string }
   | { type: "pass-through" };
 
@@ -44,6 +46,9 @@ export function parseSlashCommand(input: string): SlashCommandResult {
     case "/model":
     case "/models":
       return { type: "model-picker" };
+    case "/agent":
+    case "/agents":
+      return { type: "agent-picker" };
     case "/doctor":
       return {
         type: "system",
@@ -53,6 +58,14 @@ export function parseSlashCommand(input: string): SlashCommandResult {
       return { type: "switch-session", sessionId: arg || undefined };
     case "/new":
       return { type: "new-session" };
+    case "/skill":
+      if (!arg) {
+        return {
+          type: "system",
+          content: "Usage: /skill <name>  (list: deepvibe skills list)",
+        };
+      }
+      return { type: "skill", name: arg.split(/\s+/)[0]! };
     default:
       return {
         type: "system",

@@ -1,6 +1,7 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, extname } from "node:path";
 import type { DeepAgentsCodeConfig } from "./types.js";
+import { parseConfigToml } from "./toml-loader.js";
 import { createApprovalPolicy, type ApprovalPolicy } from "../approvals/policy.js";
 import {
   PREFERRED_CONFIG_DIR,
@@ -21,7 +22,10 @@ export async function loadConfig(
   const configPath = path ?? (await resolveConfigPath());
   try {
     const raw = await readFile(configPath, "utf8");
-    const parsed = JSON.parse(raw) as DeepAgentsCodeConfig;
+    const parsed =
+      extname(configPath).toLowerCase() === ".toml"
+        ? parseConfigToml(raw)
+        : (JSON.parse(raw) as DeepAgentsCodeConfig);
     if (!parsed.sessionStoragePath) {
       parsed.sessionStoragePath = await defaultSessionsDir();
     }

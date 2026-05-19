@@ -7,6 +7,8 @@ import {
 import type { RuntimeController } from "../runtime/controller.js";
 import type { UIEvent } from "../runtime/events.js";
 import type { SandboxProvider } from "../sandbox/types.js";
+import type { ShellAllowList } from "../config/types.js";
+import { resolveShellAllowList } from "../approvals/shell-policy.js";
 import { EXIT_CODE_TIMEOUT } from "./options.js";
 
 export { EXIT_CODE_TIMEOUT };
@@ -18,11 +20,16 @@ export interface HeadlessOptions {
   sessionId?: string;
   sessionStoragePath?: string;
   sandboxProvider?: SandboxProvider;
+  shellAllowList?: ShellAllowList;
   model?: string;
+  agentName?: string;
   quiet?: boolean;
   noStream?: boolean;
   maxTurns?: number;
   timeoutSeconds?: number;
+  skillName?: string;
+  mcpConfigPath?: string;
+  noMcp?: boolean;
   /** Inject a runtime for unit tests. */
   runtime?: RuntimeController;
 }
@@ -83,6 +90,10 @@ export async function runHeadless(
 ): Promise<{ exitCode: number; events: UIEvent[] }> {
   const config = await loadConfig();
   const policy = approvalPolicyFromConfig(config, options.allowTools);
+  const shellAllowList = resolveShellAllowList(
+    config.shell?.allowList,
+    options.shellAllowList,
+  );
   const events: UIEvent[] = [];
   const output = createOutputSink(options);
 
@@ -91,12 +102,17 @@ export async function runHeadless(
     new AgentRuntime({
       cwd: options.cwd ?? processCwd(),
       sessionId: options.sessionId,
+      agentName: options.agentName,
       model: options.model,
       approvalPolicy: policy,
       sessionStoragePath: options.sessionStoragePath,
       streamAssistant: false,
       skipMcpTrust: true,
       sandboxProvider: options.sandboxProvider,
+      shellAllowList,
+      skillName: options.skillName,
+      mcpConfigPath: options.mcpConfigPath,
+      noMcp: options.noMcp,
     });
 
   let turnCount = 0;

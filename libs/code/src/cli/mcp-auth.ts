@@ -2,9 +2,12 @@ import { loadMcpConfig } from "../config/mcp.js";
 import { loadConfig } from "../config/loader.js";
 import { runMcpOAuthLogin } from "../tools/mcp-oauth.js";
 
-export async function runMcpAuth(serverName: string): Promise<void> {
+export async function runMcpAuth(
+  serverName: string,
+  mcpConfigPathOverride?: string,
+): Promise<void> {
   const appConfig = await loadConfig();
-  const mcpPath = appConfig.mcpConfigPath;
+  const mcpPath = mcpConfigPathOverride ?? appConfig.mcpConfigPath;
   const mcp = await loadMcpConfig(mcpPath);
   if (!mcp) {
     console.error(`MCP config not found${mcpPath ? `: ${mcpPath}` : ""}`);

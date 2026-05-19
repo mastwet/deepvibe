@@ -32,6 +32,7 @@ export const sessionStartedEvent = baseEvent.extend({
   sessionId: z.string(),
   cwd: z.string(),
   model: z.string().optional(),
+  agent: z.string().optional(),
 });
 
 export const sessionResumedEvent = baseEvent.extend({
@@ -39,6 +40,7 @@ export const sessionResumedEvent = baseEvent.extend({
   sessionId: z.string(),
   cwd: z.string(),
   model: z.string().optional(),
+  agent: z.string().optional(),
 });
 
 export const userMessageEvent = baseEvent.extend({

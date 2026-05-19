@@ -1,3 +1,4 @@
+import { DEFAULT_AGENT_NAME } from "../agents/constants.js";
 import type {
   ApprovalDecision,
   RuntimeStatus,
@@ -90,6 +91,8 @@ export interface UIState {
   showCommandPalette: boolean;
   showSessionPicker: boolean;
   showModelPicker: boolean;
+  showAgentPicker: boolean;
+  activeAgent: string;
 }
 
 export const initialUIState = (cwd: string): UIState => ({
@@ -103,6 +106,8 @@ export const initialUIState = (cwd: string): UIState => ({
   showCommandPalette: false,
   showSessionPicker: false,
   showModelPicker: false,
+  showAgentPicker: false,
+  activeAgent: DEFAULT_AGENT_NAME,
 });
 
 export function reduceUIState(state: UIState, event: UIEvent): UIState {
@@ -114,6 +119,7 @@ export function reduceUIState(state: UIState, event: UIEvent): UIState {
         sessionId: event.sessionId,
         cwd: event.cwd,
         model: event.model ?? state.model,
+        activeAgent: event.agent ?? state.activeAgent,
         runtimeError: undefined,
       };
 
@@ -460,7 +466,11 @@ export function setCommandPaletteOpen(
     ...state,
     showCommandPalette: open,
     ...(open
-      ? { showSessionPicker: false, showModelPicker: false }
+      ? {
+          showSessionPicker: false,
+          showModelPicker: false,
+          showAgentPicker: false,
+        }
       : {}),
   };
 }
@@ -473,6 +483,7 @@ export function setSessionPickerOpen(state: UIState, open: boolean): UIState {
       ? {
           showCommandPalette: false,
           showModelPicker: false,
+          showAgentPicker: false,
         }
       : {}),
   };
@@ -486,6 +497,21 @@ export function setModelPickerOpen(state: UIState, open: boolean): UIState {
       ? {
           showCommandPalette: false,
           showSessionPicker: false,
+          showAgentPicker: false,
+        }
+      : {}),
+  };
+}
+
+export function setAgentPickerOpen(state: UIState, open: boolean): UIState {
+  return {
+    ...state,
+    showAgentPicker: open,
+    ...(open
+      ? {
+          showCommandPalette: false,
+          showSessionPicker: false,
+          showModelPicker: false,
         }
       : {}),
   };
@@ -493,4 +519,8 @@ export function setModelPickerOpen(state: UIState, open: boolean): UIState {
 
 export function setModel(state: UIState, model: string): UIState {
   return { ...state, model };
+}
+
+export function setActiveAgent(state: UIState, agent: string): UIState {
+  return { ...state, activeAgent: agent };
 }

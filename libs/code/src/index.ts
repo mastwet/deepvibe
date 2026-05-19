@@ -142,7 +142,20 @@ export {
   resolveSessionStorageMode,
 } from "./sessions/factory.js";
 export type { ISessionStore } from "./sessions/store-types.js";
-export type { SessionRecord } from "./sessions/types.js";
+export type {
+  SessionCreateOptions,
+  SessionRecord,
+} from "./sessions/types.js";
+export { DEFAULT_SESSION_AGENT } from "./runtime/agent-runtime.js";
+export { DEFAULT_AGENT_NAME } from "./agents/constants.js";
+export {
+  listAgents,
+  createAgent,
+  resetAgent,
+  deleteAgent,
+  type AgentSummary,
+} from "./agents/store.js";
+export { resolveAgentName, parseAgentCliFlag } from "./agents/resolve.js";
 export type { SessionStorageMode } from "./config/types.js";
 export { createSqliteCheckpointer } from "./runtime/checkpointer.js";
 

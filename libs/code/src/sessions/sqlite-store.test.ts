@@ -19,7 +19,11 @@ describe("SqliteSessionStore", () => {
     const transcriptDir = join(dir, "transcripts");
     const store = new SqliteSessionStore(dbPath, transcriptDir);
 
-    const created = await store.create("/tmp/proj", "model-a");
+    const created = await store.create("/tmp/proj", {
+      model: "model-a",
+      agent: "deepvibe",
+      gitBranch: "main",
+    });
     expect(created.sessionId).toBeTruthy();
 
     const listed = await store.list();
@@ -28,6 +32,8 @@ describe("SqliteSessionStore", () => {
     await store.setTitle(created.sessionId, "First message");
     const loaded = await store.get(created.sessionId);
     expect(loaded?.title).toBe("First message");
+    expect(loaded?.agent).toBe("deepvibe");
+    expect(loaded?.gitBranch).toBe("main");
 
     const transcript = transcriptPathFor(created.sessionId, transcriptDir);
     await writeFile(transcript, '{"type":"user.message"}\n', "utf8");

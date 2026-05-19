@@ -17,31 +17,33 @@ import {
 import { cwd } from "node:process";
 import { checkForUpdates } from "./version-check.js";
 import { CLI_NAME, PACKAGE_NAME } from "./constants.js";
-import { resolveConfigDir } from "../config/paths.js";
+import { resolveConfigDir, resolveConfigPath } from "../config/paths.js";
+import { formatAllowListSummary } from "../approvals/shell-policy.js";
+import { getRegisteredSandboxProviders } from "../sandbox/registry.js";
+import { ensureSandboxProvidersRegistered } from "../sandbox/register-providers.js";
 import {
   isProviderConfigured,
   PROVIDER_ENV_KEYS,
 } from "../model/registry.js";
 import type { ProviderId } from "../model/types.js";
 import { resolveModelId } from "../model/resolve.js";
+import {
+  runSessionsListWithStore,
+  type SessionsDeleteOptions,
+  type SessionsListOptions,
+} from "./sessions-list.js";
 
-export async function runSessionsList(): Promise<void> {
+export async function runSessionsList(
+  options: SessionsListOptions = {
+    limit: 20,
+    sort: "updated",
+    verbose: false,
+    json: false,
+  },
+): Promise<void> {
   const config = await loadConfig();
   const store = await createSessionStore(config);
-  const sessions = await store.list();
-  if (sessions.length === 0) {
-    console.log("No sessions found.");
-    return;
-  }
-  for (const s of sessions) {
-    const title = s.title ? `  "${s.title}"` : "";
-    console.log(
-      `${s.sessionId}  ${s.updatedAt}  ${s.cwd}${s.model ? `  (${s.model})` : ""}${title}`,
-    );
-  }
-  if (sessions.length > 0) {
-    console.log(`\nResume: ${CLI_NAME} sessions resume [session-id]`);
-  }
+  await runSessionsListWithStore(store, options);
 }
 
 export async function runSessionsCompact(
@@ -74,13 +76,42 @@ export async function runSessionsCompact(
   }
 }
 
-export async function runSessionsDelete(sessionId: string): Promise<void> {
+export async function runSessionsDelete(
+  sessionId: string,
+  options: SessionsDeleteOptions = { dryRun: false, json: false },
+): Promise<void> {
   const config = await loadConfig();
   const store = await createSessionStore(config);
+  const existing = await store.get(sessionId);
+
+  if (options.dryRun) {
+    if (options.json) {
+      console.log(
+        JSON.stringify(
+          { sessionId, exists: Boolean(existing), dryRun: true },
+          null,
+          2,
+        ),
+      );
+      return;
+    }
+    if (existing) {
+      console.log(`Would delete session ${sessionId}.`);
+    } else {
+      console.log(`Session ${sessionId} not found. Nothing to delete.`);
+    }
+    console.log("No changes made.");
+    return;
+  }
+
   const ok = await store.delete(sessionId);
   if (!ok) {
     console.error(`Session not found or could not delete: ${sessionId}`);
     process.exit(1);
+  }
+  if (options.json) {
+    console.log(JSON.stringify({ sessionId, deleted: true }, null, 2));
+    return;
   }
   console.log(`Deleted session ${sessionId}`);
 }
@@ -109,9 +140,12 @@ export async function runDoctor(options: { checkUpdates?: boolean } = {}): Promi
   const mcp = await loadMcpConfig(mcpPath);
 
   const configDir = await resolveConfigDir();
+  const configPath = await resolveConfigPath();
   const sessionMode = await resolveSessionStorageMode(config);
+  ensureSandboxProvidersRegistered();
   console.log(`${CLI_NAME} — diagnostics\n`);
   console.log(`config dir: ${configDir}`);
+  console.log(`config file: ${configPath}`);
   console.log(
     `sessions: ${sessionMode} (${sessionMode === "sqlite" ? config.sessionDatabasePath : config.sessionStoragePath})`,
   );
@@ -131,6 +165,10 @@ export async function runDoctor(options: { checkUpdates?: boolean } = {}): Promi
     `defaultModel: ${resolveModelId(config.defaultModel, config)}`,
   );
   console.log(
+    `shell.allowList: ${formatAllowListSummary(config.shell?.allowList ?? "recommended")}`,
+  );
+  console.log(`approvalPolicy: ${config.approvalPolicy ?? "interactive"}`);
+  console.log(
     `memory files: ${memory.length ? memory.join(", ") : "(none found)"}`,
   );
   if (mcp) {
@@ -149,8 +187,30 @@ export async function runDoctor(options: { checkUpdates?: boolean } = {}): Promi
     `sandbox: ${provider} (${cred.ok ? cred.detail : `missing — ${cred.detail}`})`,
   );
   console.log(
-    `optional packages: @langchain/modal, @langchain/deno (for remote sandboxes)`,
+    `registered sandbox providers: ${getRegisteredSandboxProviders().join(", ")}`,
   );
+  const optionalPkgs = [
+    "@langchain/modal",
+    "@langchain/deno",
+    "@langchain/daytona",
+  ] as const;
+  console.log("optional sandbox packages:");
+  for (const pkg of optionalPkgs) {
+    let installed = false;
+    try {
+      await import(pkg);
+      installed = true;
+    } catch {
+      installed = false;
+    }
+    console.log(`  ${pkg}: ${installed ? "installed" : "not installed"}`);
+  }
+  for (const stub of ["langsmith", "runloop", "agentcore"] as const) {
+    const stubCred = sandboxCredentialStatus(stub);
+    if (!stubCred.ok) {
+      console.log(`  ${stub}: stub — ${stubCred.detail}`);
+    }
+  }
   console.log(
     `agent summarization: built-in via deepagents (emits session.summarized in TUI)`,
   );

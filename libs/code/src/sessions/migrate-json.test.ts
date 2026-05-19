@@ -40,4 +40,32 @@ describe("migrateJsonSessionsToSqlite", () => {
     expect(loaded?.cwd).toBe("/tmp/legacy");
     store.close();
   });
+
+  it("imports agent and gitBranch from legacy json", async () => {
+    dir = await mkdtemp(join(tmpdir(), "dcode-migrate-"));
+    const jsonDir = join(dir, "sessions");
+    await mkdir(jsonDir, { recursive: true });
+    const dbPath = join(dir, "sessions.db");
+    const record = {
+      version: 1,
+      sessionId: "22222222-2222-2222-2222-222222222222",
+      cwd: "/tmp/legacy",
+      agent: "deepvibe",
+      gitBranch: "dev",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    };
+    await writeFile(
+      join(jsonDir, `${record.sessionId}.json`),
+      JSON.stringify(record),
+      "utf8",
+    );
+
+    const store = new SqliteSessionStore(dbPath, jsonDir);
+    await migrateJsonSessionsToSqlite(store, jsonDir);
+    const loaded = await store.get(record.sessionId);
+    expect(loaded?.agent).toBe("deepvibe");
+    expect(loaded?.gitBranch).toBe("dev");
+    store.close();
+  });
 });

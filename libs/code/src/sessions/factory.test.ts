@@ -1,7 +1,8 @@
 import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as paths from "../config/paths.js";
 import { createSessionStore, resolveSessionStorageMode } from "./factory.js";
 import { SessionStore } from "./store.js";
 import { SqliteSessionStore } from "./sqlite-store.js";
@@ -10,12 +11,15 @@ describe("createSessionStore", () => {
   let dir: string;
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     if (dir) await rm(dir, { recursive: true, force: true });
   });
 
   it("uses json when legacy json files exist", async () => {
     dir = await mkdtemp(join(tmpdir(), "dcode-factory-"));
-    const sessionsDir = join(dir, "sessions");
+    const configDir = join(dir, "config");
+    const sessionsDir = join(configDir, "sessions");
+    vi.spyOn(paths, "resolveConfigDir").mockResolvedValue(configDir);
     await mkdir(sessionsDir, { recursive: true });
     await writeFile(
       join(sessionsDir, "abc.json"),

@@ -15,7 +15,7 @@ describe("SessionStore", () => {
   it("creates, lists, and resumes sessions", async () => {
     dir = await mkdtemp(join(tmpdir(), "dcode-sessions-"));
     const store = new SessionStore(dir);
-    const created = await store.create("/tmp/proj", "test-model");
+    const created = await store.create("/tmp/proj", { model: "test-model" });
     expect(created.sessionId).toBeTruthy();
 
     const listed = await store.list();
@@ -39,6 +39,20 @@ describe("SessionStore", () => {
     await store.setTitle(created.sessionId, "Second title");
     const again = await store.get(created.sessionId);
     expect(again?.title).toBe("Hello world");
+  });
+
+  it("persists agent and gitBranch on create", async () => {
+    dir = await mkdtemp(join(tmpdir(), "dcode-sessions-"));
+    const store = new SessionStore(dir);
+    const created = await store.create("/tmp/proj", {
+      model: "m1",
+      agent: "deepvibe",
+      gitBranch: "feat/w2-schema",
+    });
+    const loaded = await store.get(created.sessionId);
+    expect(loaded?.agent).toBe("deepvibe");
+    expect(loaded?.gitBranch).toBe("feat/w2-schema");
+    expect(loaded?.model).toBe("m1");
   });
 
   it("deletes session json and transcript files", async () => {

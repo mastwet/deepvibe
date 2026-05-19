@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { mkdir, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { SessionRecord } from "./types.js";
+import type { SessionCreateOptions, SessionRecord } from "./types.js";
 import type { ISessionStore } from "./store-types.js";
 import { transcriptPathFor } from "./transcript.js";
 
@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   version INTEGER NOT NULL,
   cwd TEXT NOT NULL,
   model TEXT,
+  agent TEXT,
+  git_branch TEXT,
   title TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -24,10 +26,25 @@ type Row = {
   version: number;
   cwd: string;
   model: string | null;
+  agent: string | null;
+  git_branch: string | null;
   title: string | null;
   created_at: string;
   updated_at: string;
 };
+
+function migrateSessionsSchema(db: Database.Database): void {
+  const columns = db
+    .prepare(`PRAGMA table_info(sessions)`)
+    .all() as { name: string }[];
+  const names = new Set(columns.map((c) => c.name));
+  if (!names.has("agent")) {
+    db.exec(`ALTER TABLE sessions ADD COLUMN agent TEXT`);
+  }
+  if (!names.has("git_branch")) {
+    db.exec(`ALTER TABLE sessions ADD COLUMN git_branch TEXT`);
+  }
+}
 
 function rowToRecord(row: Row): SessionRecord {
   return {
@@ -35,6 +52,8 @@ function rowToRecord(row: Row): SessionRecord {
     sessionId: row.session_id,
     cwd: row.cwd,
     model: row.model ?? undefined,
+    agent: row.agent ?? undefined,
+    gitBranch: row.git_branch ?? undefined,
     title: row.title ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -50,6 +69,7 @@ export class SqliteSessionStore implements ISessionStore {
   ) {
     this.db = new Database(dbPath);
     this.db.exec(SCHEMA);
+    migrateSessionsSchema(this.db);
   }
 
   async ensureReady(): Promise<void> {
@@ -61,28 +81,35 @@ export class SqliteSessionStore implements ISessionStore {
     this.db
       .prepare(
         `INSERT OR REPLACE INTO sessions
-         (session_id, version, cwd, model, title, created_at, updated_at)
-         VALUES (@sessionId, @version, @cwd, @model, @title, @createdAt, @updatedAt)`,
+         (session_id, version, cwd, model, agent, git_branch, title, created_at, updated_at)
+         VALUES (@sessionId, @version, @cwd, @model, @agent, @gitBranch, @title, @createdAt, @updatedAt)`,
       )
       .run({
         sessionId: record.sessionId,
         version: record.version,
         cwd: record.cwd,
         model: record.model ?? null,
+        agent: record.agent ?? null,
+        gitBranch: record.gitBranch ?? null,
         title: record.title ?? null,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
       });
   }
 
-  async create(cwd: string, model?: string): Promise<SessionRecord> {
+  async create(
+    cwd: string,
+    options: SessionCreateOptions = {},
+  ): Promise<SessionRecord> {
     await this.ensureReady();
     const now = new Date().toISOString();
     const record: SessionRecord = {
       version: 1,
       sessionId: randomUUID(),
       cwd,
-      model,
+      model: options.model,
+      agent: options.agent,
+      gitBranch: options.gitBranch,
       createdAt: now,
       updatedAt: now,
     };

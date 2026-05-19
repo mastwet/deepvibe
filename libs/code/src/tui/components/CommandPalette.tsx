@@ -11,6 +11,7 @@ const COMMANDS = [
   { name: "/session", desc: "Show active session id and status" },
   { name: "/sessions", desc: "Session picker (or /sessions <id>)" },
   { name: "/model", desc: "Model picker" },
+  { name: "/agent", desc: "Agent profile picker" },
   { name: "/clear", desc: "Clear composer" },
   { name: "/clear all", desc: "Clear on-screen transcript (not disk)" },
   { name: "/resume [id]", desc: `Exit → ${CLI_NAME} sessions resume` },

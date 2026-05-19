@@ -26,5 +26,7 @@ describe("sandbox factory", () => {
   it("reports credential status", () => {
     expect(sandboxCredentialStatus("local").ok).toBe(true);
     expect(sandboxCredentialStatus("modal").ok).toBe(false);
+    expect(sandboxCredentialStatus("daytona").ok).toBe(false);
+    expect(sandboxCredentialStatus("langsmith").ok).toBe(false);
   });
 });

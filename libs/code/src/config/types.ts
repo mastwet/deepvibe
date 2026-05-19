@@ -1,6 +1,9 @@
 import type { SandboxConfig } from "../sandbox/types.js";
 import type { ProvidersConfig } from "../model/types.js";
 
+/** Shell command allow list for `execute` tool (config `[shell]` / CLI). */
+export type ShellAllowList = "recommended" | "all" | string[];
+
 /** USD per 1M tokens. */
 export interface ModelPricing {
   inputPerMillion: number;
@@ -27,6 +30,10 @@ export interface DeepAgentsCodeConfig {
   checkpointDatabasePath?: string;
   mcpConfigPath?: string;
   sandbox?: SandboxConfig;
+  /** Shell command policy for the execute tool. */
+  shell?: {
+    allowList?: ShellAllowList;
+  };
   /**
    * Agent-thread summarization uses deepagents built-in middleware (always on).
    * This block is for documentation and future tuning.
@@ -45,4 +52,11 @@ export interface DeepAgentsCodeConfig {
   };
   /** Optional per-model pricing overrides for cost estimates in the TUI. */
   modelPricing?: Record<string, ModelPricing>;
+  /** User agent profile preferences (`~/.deepvibe/agents/<name>/`). */
+  agents?: {
+    /** Sticky default from TUI agent picker (Ctrl+S). */
+    default?: string;
+    /** Most recently selected agent profile. */
+    recent?: string;
+  };
 }

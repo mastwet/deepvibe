@@ -62,6 +62,15 @@ describe("parseHeadlessArgv", () => {
     expect(parsed.promptParts.join(" ")).toBe("say hi");
   });
 
+  it("parses MCP CLI flags", () => {
+    const parsed = parseHeadlessArgv(
+      ["--headless", "hi", "--mcp-config", "/tmp/mcp.json", "--no-mcp"],
+      0,
+    );
+    expect(parsed.mcpConfigPath).toBe("/tmp/mcp.json");
+    expect(parsed.noMcp).toBe(true);
+  });
+
   it("rejects stdin plus positional prompt", () => {
     expect(() =>
       validateHeadlessPrompt(true, ["hello"]),

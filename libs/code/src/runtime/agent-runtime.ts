@@ -39,10 +39,25 @@ import { BUILTIN_WEB_TOOLS } from "../tools/builtin-web-tools.js";
 import type { MultiServerMCPClient } from "@langchain/mcp-adapters";
 import { createSandboxBackend } from "../sandbox/factory.js";
 import type { SandboxHandle, SandboxProvider } from "../sandbox/types.js";
+import type { ShellAllowList } from "../config/types.js";
+import {
+  isShellCommandAllowed,
+  shellPolicyRejectReason,
+} from "../approvals/shell-policy.js";
+import { detectGitBranch } from "../terminal/git.js";
+import { DEFAULT_AGENT_NAME } from "../agents/constants.js";
+import { mergeAgentSystemPrompt } from "../agents/prompt.js";
+import { resolveAgentName } from "../agents/resolve.js";
+import { ensureAgentDir } from "../agents/store.js";
+
+/** Default agent profile stored on session metadata (`SessionRecord.agent`). */
+export const DEFAULT_SESSION_AGENT = DEFAULT_AGENT_NAME;
 
 export interface AgentRuntimeOptions {
   cwd?: string;
   sessionId?: string;
+  /** User agent profile name (`~/.deepvibe/agents/<name>/`). */
+  agentName?: string;
   model?: string;
   approvalPolicy?: ApprovalPolicy;
   sessionStoragePath?: string;
@@ -50,6 +65,13 @@ export interface AgentRuntimeOptions {
   streamAssistant?: boolean;
   skipMcpTrust?: boolean;
   sandboxProvider?: SandboxProvider;
+  shellAllowList?: ShellAllowList;
+  /** Validates the skill exists; skill dirs are loaded via `discoverSkillPaths`. */
+  skillName?: string;
+  /** Overrides config `mcpConfigPath` when set (unless `noMcp`). */
+  mcpConfigPath?: string;
+  /** Skip MCP trust gate and tool loading (`--no-mcp`). */
+  noMcp?: boolean;
 }
 
 function buildInterruptOn(
@@ -84,6 +106,7 @@ export class AgentRuntime implements RuntimeController {
   private transcript?: TranscriptStore;
   private threadId: string;
   private sessionId: string;
+  private agentProfileName: string | undefined;
   private agent: CodeAgent | undefined;
   private mcpClient: MultiServerMCPClient | undefined;
   private sandbox?: SandboxHandle;
@@ -129,10 +152,15 @@ export class AgentRuntime implements RuntimeController {
     await this.transcript?.append(event);
   }
 
+  private resolvedMcpPath(appConfigMcpPath: string | undefined): string | undefined {
+    if (this.options.noMcp) return undefined;
+    return this.options.mcpConfigPath ?? appConfigMcpPath;
+  }
+
   private async ensureMcpTrust(
     mcpPath: string | undefined,
   ): Promise<void> {
-    if (this.skipMcpTrust) return;
+    if (this.skipMcpTrust || this.options.noMcp) return;
 
     const mcp = await loadMcpConfig(mcpPath);
     if (!mcp || Object.keys(mcp.mcpServers).length === 0) return;
@@ -171,11 +199,20 @@ export class AgentRuntime implements RuntimeController {
     await this.checkpointerReady;
 
     const appConfig = await loadConfig();
-    await this.ensureMcpTrust(appConfig.mcpConfigPath);
+    const mcpPath = this.resolvedMcpPath(appConfig.mcpConfigPath);
+    await this.ensureMcpTrust(mcpPath);
 
-    const memory = await discoverMemoryPaths(this.workingDir);
-    const skills = await discoverSkillPaths(this.workingDir);
-    const mcp = await loadMcpConfig(appConfig.mcpConfigPath);
+    const profileName = await this.activeAgentProfileName();
+    await ensureAgentDir(profileName);
+
+    if (this.options.skillName) {
+      const { assertSkillExists } = await import("../skills/list.js");
+      await assertSkillExists(this.workingDir, this.options.skillName);
+    }
+
+    const memory = await discoverMemoryPaths(this.workingDir, profileName);
+    const skills = await discoverSkillPaths(this.workingDir, profileName);
+    const mcp = this.options.noMcp ? null : await loadMcpConfig(mcpPath);
     const policy = this.approvalEngine.getPolicy();
 
     const memoryHint =
@@ -224,11 +261,14 @@ export class AgentRuntime implements RuntimeController {
 
     const modelId = resolveModelId(this.options.model, appConfig);
 
+    const basePrompt = `You are deepvibe, a coding assistant working in ${this.workingDir}. Be concise. Read files before editing. Verify your work.${memoryHint}${skillsHint}${mcpHint}${mcpToolsHint}${sandboxHint}`;
+    const systemPrompt = await mergeAgentSystemPrompt(basePrompt, profileName);
+
     this.agent = createCodeAgent({
       appConfig,
       resolvedModelId: modelId,
       model: resolveChatModel(this.options.model, appConfig),
-      systemPrompt: `You are deepvibe, a coding assistant working in ${this.workingDir}. Be concise. Read files before editing. Verify your work.${memoryHint}${skillsHint}${mcpHint}${mcpToolsHint}${sandboxHint}`,
+      systemPrompt,
       backend: this.sandbox.backend as never,
       checkpointer: this.checkpointer!,
       interruptOn: buildInterruptOn(policy, mcpTools?.toolNames ?? []),
@@ -239,6 +279,18 @@ export class AgentRuntime implements RuntimeController {
     return this.agent;
   }
 
+  private async activeAgentProfileName(): Promise<string> {
+    if (this.agentProfileName) return this.agentProfileName;
+    this.agentProfileName = await resolveAgentName({
+      cliAgent: this.options.agentName,
+    });
+    return this.agentProfileName;
+  }
+
+  getActiveAgentName(): string | undefined {
+    return this.agentProfileName;
+  }
+
   async start(): Promise<void> {
     await this.sessionsReady;
     const appConfig = await loadConfig();
@@ -247,6 +299,13 @@ export class AgentRuntime implements RuntimeController {
     const existing = this.options.sessionId
       ? await this.sessions.get(this.options.sessionId)
       : await this.sessions.latest();
+
+    this.agentProfileName = await resolveAgentName({
+      cliAgent: this.options.agentName,
+      sessionAgent: existing?.agent,
+      preferSessionAgent: Boolean(existing),
+    });
+    const profileName = this.agentProfileName;
 
     if (existing) {
       this.sessionId = existing.sessionId;
@@ -260,13 +319,16 @@ export class AgentRuntime implements RuntimeController {
         sessionId: this.sessionId,
         cwd: existing.cwd,
         model: existing.model ?? this.options.model,
+        agent: this.agentProfileName ?? profileName,
       });
       await this.replayTranscript();
     } else {
-      const created = await this.sessions.create(
-        this.workingDir,
-        this.options.model,
-      );
+      const gitBranch = await detectGitBranch(this.workingDir);
+      const created = await this.sessions.create(this.workingDir, {
+        model: defaultModelId,
+        agent: profileName,
+        gitBranch,
+      });
       this.sessionId = created.sessionId;
       this.threadId = created.sessionId;
       this.transcript = new TranscriptStore(
@@ -278,6 +340,7 @@ export class AgentRuntime implements RuntimeController {
         sessionId: this.sessionId,
         cwd: this.workingDir,
         model: defaultModelId,
+        agent: profileName,
       });
     }
 
@@ -404,10 +467,39 @@ export class AgentRuntime implements RuntimeController {
         if (!interrupt?.actionRequests?.length) break;
 
         const decisions: Array<{ type: "approve" | "reject" }> = [];
+        const shellAllowList =
+          this.options.shellAllowList ?? "recommended";
         for (const action of interrupt.actionRequests) {
           const approvalId = randomUUID();
           const toolCallId = randomUUID();
           const richDiff = buildRichDiffPreview(action.name, action.args);
+
+          if (action.name === "execute") {
+            const record =
+              action.args && typeof action.args === "object"
+                ? (action.args as Record<string, unknown>)
+                : {};
+            const command = String(record.command ?? record.cmd ?? "");
+            if (
+              command &&
+              !isShellCommandAllowed(command, shellAllowList)
+            ) {
+              await this.emitPersist({
+                type: "tool.started",
+                toolCallId,
+                name: action.name,
+                args: action.args,
+                description: describeToolCall(action.name, action.args),
+              });
+              await this.emitPersist({
+                type: "tool.failed",
+                toolCallId,
+                error: shellPolicyRejectReason(command, shellAllowList),
+              });
+              decisions.push({ type: "reject" });
+              continue;
+            }
+          }
 
           await this.emitPersist({
             type: "tool.started",

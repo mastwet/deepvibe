@@ -2,7 +2,8 @@ import { access, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cwd } from "node:process";
 
-const TEMPLATE = `# AGENTS.md
+/** Project-level AGENTS.md template (`deepvibe agents init`). */
+export const PROJECT_AGENTS_MD = `# AGENTS.md
 
 Project instructions for deepvibe.
 
@@ -36,6 +37,6 @@ export async function runAgentsInit(
       /* create */
     }
   }
-  await writeFile(path, TEMPLATE, "utf8");
+  await writeFile(path, PROJECT_AGENTS_MD, "utf8");
   console.log(`wrote: ${path}`);
 }
